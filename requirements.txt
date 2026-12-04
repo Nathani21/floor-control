@@ -1,0 +1,2 @@
+# The core logic uses only the standard library.
+# The web server's dependencies are added in its own PR.

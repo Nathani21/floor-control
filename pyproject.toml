@@ -1,0 +1,9 @@
+[project]
+name = "floor-control"
+version = "0.1.0"
+description = "A floor controller for multi-agent LLM chat: decides which AI speaks next, or none."
+requires-python = ">=3.13"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
