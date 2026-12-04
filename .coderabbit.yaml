@@ -1,0 +1,34 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: "Explain the why behind each suggestion. The author is learning, so keep it clear and concrete."
+
+reviews:
+  profile: chill
+  high_level_summary: true
+  poem: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_filters:
+    - "!**/*.png"
+  path_instructions:
+    - path: "floorcontrol/**/*.py"
+      instructions: >-
+        Pure logic. Must not import web frameworks (FastAPI, Starlette) or LLM SDKs.
+        Every public function and class needs a docstring and tests in tests/.
+        Randomness and time must be passed in, never called directly, so tests stay exact.
+    - path: "floorcontrol/strategies.py"
+      instructions: >-
+        Each strategy returns a list of agent names: empty means silence, one name is the goal,
+        several means a collision. Check that ties are broken deterministically and that
+        get_bids() is only called by strategies that need bids.
+    - path: "tests/**/*.py"
+      instructions: >-
+        Check edge cases: no agents, empty text, ties, thresholds exactly at the boundary.
+        Floats are compared with pytest.approx, never ==, unless the value is exact by construction.
+    - path: ".github/workflows/**"
+      instructions: >-
+        The job must stay named "test", because branch protection requires that check.
+
+chat:
+  auto_reply: true
