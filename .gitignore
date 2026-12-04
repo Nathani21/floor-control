@@ -1,0 +1,48 @@
+# Byte-compiled / cached files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# Type checkers and linters
+.mypy_cache/
+.ruff_cache/
+.pyre/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Secrets (API keys for the LLM agents)
+.env
+.env.*
+!.env.example
+
+# Data created by the app (conversation logs, experiment results)
+*.sqlite3
+*.db
+results/
+
+# Editors and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
