@@ -22,6 +22,7 @@ class TurnRecord:
     """What the controller decided for one incoming message (used for metrics).
 
     bids is empty when the strategy never asked for bids.
+    replies holds the reply texts, in the same order as speakers.
     collision is True when more than one agent was allowed to speak.
     """
 
@@ -30,6 +31,7 @@ class TurnRecord:
     bids: dict[str, float]
     speakers: list[str]
     strategy: str
+    replies: list[str] = field(default_factory=list)
     collision: bool = field(init=False)
 
     def __post_init__(self) -> None:

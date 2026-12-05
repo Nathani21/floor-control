@@ -72,6 +72,7 @@ class FloorController:
                 bids=dict(bids),
                 speakers=list(speakers),
                 strategy=self.strategy.name,
+                replies=[reply.text for reply in replies],
             )
         )
         return replies

@@ -42,6 +42,10 @@ def test_history_holds_messages_and_replies_in_order():
     controller.post("second")
     assert [m.sender for m in controller.history] == [HUMAN, "Ada", HUMAN, "Bayo"]
 
+def test_reply_texts_are_recorded_in_speaker_order():
+    controller = make_controller("no-control")
+    replies = controller.post("Hello everyone")
+    assert controller.records[0].replies == [r.text for r in replies]
 
 def test_bids_are_recorded_only_when_used():
     controller = make_controller("round-robin")

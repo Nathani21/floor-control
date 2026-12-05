@@ -1,0 +1,130 @@
+import pytest
+
+from floorcontrol import FloorController, demo_agents, make_strategy
+from floorcontrol.metrics import (
+    fairness_gini,
+    gini,
+    jaccard,
+    overlap_rate,
+    redundancy,
+    silence_errors,
+    silence_rate,
+    summarize,
+    turns_per_agent,
+)
+from floorcontrol.models import Message, TurnRecord
+
+NAMES = ("Ada", "Bayo", "Chi")
+
+
+def record(speakers, replies=None):
+    return TurnRecord(
+        message=Message("human", "hi"),
+        addressee=None,
+        bids={},
+        speakers=list(speakers),
+        strategy="test",
+        replies=list(replies if replies is not None else [f"reply from {s}" for s in speakers]),
+    )
+
+
+def test_overlap_rate():
+    records = [record(["Ada"]), record(["Ada", "Bayo"]), record([]), record(["Ada", "Bayo", "Chi"])]
+    assert overlap_rate(records) == pytest.approx(0.5)
+
+
+def test_silence_rate():
+    records = [record(["Ada"]), record([]), record([]), record(["Chi"])]
+    assert silence_rate(records) == pytest.approx(0.5)
+
+
+@pytest.mark.parametrize("metric", [overlap_rate, silence_rate, redundancy])
+def test_metrics_on_no_turns_are_zero(metric):
+    assert metric([]) == 0.0
+
+
+def test_silence_errors_counts_only_needed_answers():
+    records = [record([]), record([]), record(["Ada"])]
+    assert silence_errors(records, [True, False, True]) == 1
+
+
+def test_silence_errors_length_mismatch():
+    with pytest.raises(ValueError, match="must match"):
+        silence_errors([record([])], [True, False])
+
+
+def test_turns_per_agent_includes_silent_agents():
+    records = [record(["Ada"]), record(["Ada", "Bayo"])]
+    assert turns_per_agent(records, NAMES) == {"Ada": 2, "Bayo": 1, "Chi": 0}
+
+
+def test_turns_per_agent_ignores_unknown_speakers():
+    assert turns_per_agent([record(["Zed"])], NAMES) == {"Ada": 0, "Bayo": 0, "Chi": 0}
+
+
+@pytest.mark.parametrize(
+    "values, expected",
+    [
+        ([3, 3, 3], 0.0),  # perfectly equal
+        ([0, 0, 6], 2 / 3),  # one holds everything: (n - 1) / n with n = 3
+        ([1, 3], 0.25),  # |1-3| * 2 / (2 * 2 * 4)
+        ([], 0.0),
+        ([0, 0, 0], 0.0),
+    ],
+)
+def test_gini(values, expected):
+    assert gini(values) == pytest.approx(expected)
+
+
+def test_gini_rejects_negative_values():
+    with pytest.raises(ValueError, match="zero or more"):
+        gini([1, -1])
+
+
+def test_fairness_gini_round_robin_is_fair():
+    records = [record(["Ada"]), record(["Bayo"]), record(["Chi"])]
+    assert fairness_gini(records, NAMES) == pytest.approx(0.0)
+
+
+@pytest.mark.parametrize(
+    "a, b, expected",
+    [
+        ("the cat sat", "the cat sat", 1.0),
+        ("the cat", "a dog", 0.0),
+        ("the cat sat", "the cat ran", 0.5),  # {the, cat} / {the, cat, sat, ran}
+        ("", "", 0.0),
+        ("Hello, World!", "hello world", 1.0),  # case and punctuation ignored
+    ],
+)
+def test_jaccard(a, b, expected):
+    assert jaccard(a, b) == pytest.approx(expected)
+
+
+def test_redundancy_ignores_single_reply_turns():
+    records = [record(["Ada"], ["unique words here"])]
+    assert redundancy(records) == 0.0
+
+
+def test_redundancy_averages_pairs_then_turns():
+    records = [
+        record(["Ada", "Bayo"], ["the cat sat", "the cat sat"]),  # 1.0
+        record(["Ada", "Bayo", "Chi"], ["a b", "a b", "c d"]),  # pairs 1.0, 0.0, 0.0 -> 1/3
+    ]
+    assert redundancy(records) == pytest.approx((1.0 + 1 / 3) / 2)
+
+
+def test_summarize_no_control_vs_bidding():
+    messages = ["My python api has a bug", "Is inflation hurting the naira?", "nice weather"]
+    results = {}
+    for name in ("no-control", "bidding"):
+        controller = FloorController(demo_agents(), make_strategy(name))
+        for text in messages:
+            controller.post(text)
+        results[name] = summarize(controller.records, controller.agent_names)
+
+    assert results["no-control"]["overlap_rate"] == pytest.approx(1.0)
+    assert results["bidding"]["overlap_rate"] == pytest.approx(0.0)
+    assert results["bidding"]["silence_rate"] == pytest.approx(1 / 3)  # small talk
+    assert results["bidding"]["turns_per_agent"] == {"Ada": 1, "Bayo": 0, "Chi": 1}
+    assert results["no-control"]["redundancy"] > results["bidding"]["redundancy"]
+    assert results["bidding"]["turns"] == 3
