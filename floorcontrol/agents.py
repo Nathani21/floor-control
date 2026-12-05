@@ -26,8 +26,11 @@ class Agent(Protocol):
 
 
 def tokenize(text: str) -> set[str]:
-    """Lowercase words in a text, without punctuation."""
-    return set(re.findall(r"[a-z0-9']+", text.lower()))
+    """Lowercase words in a text, without punctuation.
+
+    Unicode-aware: \\w matches letters in any script, so "café" and "東京" stay whole words.
+    """
+    return set(re.findall(r"[\w']+", text.lower()))
 
 
 @dataclass
