@@ -94,6 +94,10 @@ def test_fairness_gini_round_robin_is_fair():
         ("the cat sat", "the cat ran", 0.5),  # {the, cat} / {the, cat, sat, ran}
         ("", "", 0.0),
         ("Hello, World!", "hello world", 1.0),  # case and punctuation ignored
+        ("café", "cafè", 0.0),  # different accents are different words
+        ("Café", "café", 1.0),  # accented letters are lowercased too
+        ("東京", "東京", 1.0),  # non-Latin words are kept
+        ("東京 タワー", "東京 駅", 1 / 3),  # {東京} / {東京, タワー, 駅}
     ],
 )
 def test_jaccard(a, b, expected):
