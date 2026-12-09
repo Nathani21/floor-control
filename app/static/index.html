@@ -51,7 +51,7 @@
     #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
     #composer { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--border); }
     #composer input { flex: 1; }
-    .bubble { max-width: 80%; padding: 8px 12px; border-radius: 12px; }
+    .bubble { max-width: 80%; padding: 8px 12px; border-radius: 12px; overflow-wrap: anywhere; }
     .bubble .who { font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 2px; }
     .human { align-self: flex-end; background: var(--human); color: white; }
     .agent { align-self: flex-start; background: var(--accent-soft); }
@@ -234,6 +234,7 @@
 
     select.addEventListener("change", () => {
       if (socket.readyState === WebSocket.OPEN) {
+        setEnabled(false); // showSession() re-enables once the new chat is ready
         socket.send(JSON.stringify({ type: "strategy", name: select.value }));
       }
     });
