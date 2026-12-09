@@ -26,6 +26,15 @@ reviews:
       instructions: >-
         Check edge cases: no agents, empty text, ties, thresholds exactly at the boundary.
         Floats are compared with pytest.approx, never ==, unless the value is exact by construction.
+    - path: "app/**/*.py"
+      instructions: >-
+        Web layer. Keep logic in app/session.py (no FastAPI imports there) so it is tested
+        without a server; app/main.py stays a thin wrapper. Each WebSocket connection must get
+        its own ChatSession: visitors must never share chat history. Validate every incoming event.
+    - path: "app/static/**"
+      instructions: >-
+        Plain HTML/JS, no build step. Text from the server or the user goes through textContent,
+        never innerHTML. Colours use light-dark() so both themes work.
     - path: ".github/workflows/**"
       instructions: >-
         The job must stay named "test", because branch protection requires that check.
