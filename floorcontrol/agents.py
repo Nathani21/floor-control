@@ -4,7 +4,7 @@ MockAgent is deterministic and needs no API key, so tests and demos run offline.
 A real LLM agent (a later PR) only has to provide the same two methods.
 """
 
-import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -25,12 +25,33 @@ class Agent(Protocol):
         ...
 
 
-def tokenize(text: str) -> set[str]:
-    """Lowercase words in a text, without punctuation.
+def _is_word_char(char: str) -> bool:
+    """Letters (L), digits (N), combining marks (M) and apostrophes belong to words.
 
-    Unicode-aware: \\w matches letters in any script, so "café" and "東京" stay whole words.
+    Marks matter: Hindi vowel signs such as the one in "नमस्ते" are marks, and
+    dropping them would make different words look identical. Underscores are
+    connector punctuation (Pc), so "python_script" splits into two words.
     """
-    return set(re.findall(r"[\w']+", text.lower()))
+    return char == "'" or unicodedata.category(char)[0] in "LNM"
+
+
+def tokenize(text: str) -> set[str]:
+    """Lowercase words in a text, without punctuation, in any script.
+
+    Text is NFC-normalised first, so "café" typed as one character or as
+    "e" plus a combining accent gives the same word.
+    """
+    words: set[str] = set()
+    current: list[str] = []
+    for char in unicodedata.normalize("NFC", text).lower():
+        if _is_word_char(char):
+            current.append(char)
+        elif current:
+            words.add("".join(current))
+            current = []
+    if current:
+        words.add("".join(current))
+    return words
 
 
 @dataclass
