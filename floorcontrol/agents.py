@@ -54,12 +54,25 @@ def tokenize(text: str) -> set[str]:
     return words
 
 
+def _keyword_matches(keyword: str, words: set[str]) -> bool:
+    """True when every word of the keyword, tokenized the same way as messages, is in words.
+
+    Tokenizing the keyword too means "python_script" becomes {"python", "script"},
+    the same split a message gets, so custom underscore keywords still match.
+    A keyword with no words (empty or only punctuation) never matches.
+    """
+    keyword_words = tokenize(keyword)
+    return bool(keyword_words) and keyword_words <= words
+
+
 @dataclass
 class MockAgent:
     """A rule-based stand-in for an LLM agent.
 
     It bids higher when the message mentions its expertise keywords:
     0.1 with no match, plus 0.3 per matching keyword, capped at 1.0.
+    A keyword of several words ("python_script", "blood pressure") matches when
+    all its words appear in the message, in any order.
     It never bids on its own messages.
     """
 
@@ -71,7 +84,7 @@ class MockAgent:
         if message.sender == self.name:
             return 0.0
         words = tokenize(message.text)
-        hits = sum(1 for keyword in self.expertise if keyword.lower() in words)
+        hits = sum(1 for keyword in self.expertise if _keyword_matches(keyword, words))
         return min(1.0, 0.1 + 0.3 * hits)
 
     def reply(self, message: Message, history: list[Message]) -> str:

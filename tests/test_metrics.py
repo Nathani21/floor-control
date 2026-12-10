@@ -1,7 +1,7 @@
 import pytest
 
 from floorcontrol import FloorController, demo_agents, make_strategy
-from floorcontrol.agents import tokenize
+from floorcontrol.agents import MockAgent, tokenize
 from floorcontrol.metrics import (
     fairness_gini,
     gini,
@@ -154,3 +154,18 @@ def test_tokenize(text, expected):
 def test_snake_case_keyword_still_raises_bid():
     ada = demo_agents()[0]
     assert ada.bid(Message("human", "my python_script crashed"), []) == pytest.approx(0.4)
+
+
+@pytest.mark.parametrize(
+    "keyword, text, expected",
+    [
+        ("python_script", "my python_script crashed", 0.4),  # exact mention
+        ("python_script", "this script is in python", 0.4),  # same words, any order
+        ("python_script", "my python code crashed", 0.1),  # only half the keyword
+        ("Blood Pressure", "my blood pressure is high", 0.4),  # multi-word, case-insensitive
+        ("___", "___ anything", 0.1),  # a keyword with no words never matches
+    ],
+)
+def test_custom_multi_word_keywords(keyword, text, expected):
+    agent = MockAgent("Dee", "tester", (keyword,))
+    assert agent.bid(Message("human", text), []) == pytest.approx(expected)
