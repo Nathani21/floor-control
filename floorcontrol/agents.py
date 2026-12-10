@@ -4,7 +4,7 @@ MockAgent is deterministic and needs no API key, so tests and demos run offline.
 A real LLM agent (a later PR) only has to provide the same two methods.
 """
 
-import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -25,12 +25,44 @@ class Agent(Protocol):
         ...
 
 
-def tokenize(text: str) -> set[str]:
-    """Lowercase words in a text, without punctuation.
+def _is_word_char(char: str) -> bool:
+    """Letters (L), digits (N), combining marks (M) and apostrophes belong to words.
 
-    Unicode-aware: \\w matches letters in any script, so "café" and "東京" stay whole words.
+    Marks matter: Hindi vowel signs such as the one in "नमस्ते" are marks, and
+    dropping them would make different words look identical. Underscores are
+    connector punctuation (Pc), so "python_script" splits into two words.
     """
-    return set(re.findall(r"[\w']+", text.lower()))
+    return char == "'" or unicodedata.category(char)[0] in "LNM"
+
+
+def tokenize(text: str) -> set[str]:
+    """Lowercase words in a text, without punctuation, in any script.
+
+    Text is NFC-normalised first, so "café" typed as one character or as
+    "e" plus a combining accent gives the same word.
+    """
+    words: set[str] = set()
+    current: list[str] = []
+    for char in unicodedata.normalize("NFC", text).lower():
+        if _is_word_char(char):
+            current.append(char)
+        elif current:
+            words.add("".join(current))
+            current = []
+    if current:
+        words.add("".join(current))
+    return words
+
+
+def _keyword_matches(keyword: str, words: set[str]) -> bool:
+    """True when every word of the keyword, tokenized the same way as messages, is in words.
+
+    Tokenizing the keyword too means "python_script" becomes {"python", "script"},
+    the same split a message gets, so custom underscore keywords still match.
+    A keyword with no words (empty or only punctuation) never matches.
+    """
+    keyword_words = tokenize(keyword)
+    return bool(keyword_words) and keyword_words <= words
 
 
 @dataclass
@@ -39,6 +71,8 @@ class MockAgent:
 
     It bids higher when the message mentions its expertise keywords:
     0.1 with no match, plus 0.3 per matching keyword, capped at 1.0.
+    A keyword of several words ("python_script", "blood pressure") matches when
+    all its words appear in the message, in any order.
     It never bids on its own messages.
     """
 
@@ -50,7 +84,7 @@ class MockAgent:
         if message.sender == self.name:
             return 0.0
         words = tokenize(message.text)
-        hits = sum(1 for keyword in self.expertise if keyword.lower() in words)
+        hits = sum(1 for keyword in self.expertise if _keyword_matches(keyword, words))
         return min(1.0, 0.1 + 0.3 * hits)
 
     def reply(self, message: Message, history: list[Message]) -> str:

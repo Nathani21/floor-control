@@ -1,6 +1,7 @@
 import pytest
 
 from floorcontrol import FloorController, demo_agents, make_strategy
+from floorcontrol.agents import MockAgent, tokenize
 from floorcontrol.metrics import (
     fairness_gini,
     gini,
@@ -98,6 +99,8 @@ def test_fairness_gini_round_robin_is_fair():
         ("Café", "café", 1.0),  # accented letters are lowercased too
         ("東京", "東京", 1.0),  # non-Latin words are kept
         ("東京 タワー", "東京 駅", 1 / 3),  # {東京} / {東京, タワー, 駅}
+        ("नमस्ते", "नमस्ता", 0.0),  # Hindi vowel signs (combining marks) are kept
+        ("café", "café", 1.0),  # precomposed é equals e + combining accent
     ],
 )
 def test_jaccard(a, b, expected):
@@ -132,3 +135,37 @@ def test_summarize_no_control_vs_bidding():
     assert results["bidding"]["turns_per_agent"] == {"Ada": 1, "Bayo": 0, "Chi": 1}
     assert results["no-control"]["redundancy"] > results["bidding"]["redundancy"]
     assert results["bidding"]["turns"] == 3
+
+
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("python_script", {"python", "script"}),  # underscores separate words
+        ("café", {"café"}),
+        ("don't stop", {"don't", "stop"}),
+        ("नमस्ते", {"नमस्ते"}),  # one word, marks included
+        ("", set()),
+    ],
+)
+def test_tokenize(text, expected):
+    assert tokenize(text) == expected
+
+
+def test_snake_case_keyword_still_raises_bid():
+    ada = demo_agents()[0]
+    assert ada.bid(Message("human", "my python_script crashed"), []) == pytest.approx(0.4)
+
+
+@pytest.mark.parametrize(
+    "keyword, text, expected",
+    [
+        ("python_script", "my python_script crashed", 0.4),  # exact mention
+        ("python_script", "this script is in python", 0.4),  # same words, any order
+        ("python_script", "my python code crashed", 0.1),  # only half the keyword
+        ("Blood Pressure", "my blood pressure is high", 0.4),  # multi-word, case-insensitive
+        ("___", "___ anything", 0.1),  # a keyword with no words never matches
+    ],
+)
+def test_custom_multi_word_keywords(keyword, text, expected):
+    agent = MockAgent("Dee", "tester", (keyword,))
+    assert agent.bid(Message("human", text), []) == pytest.approx(expected)
