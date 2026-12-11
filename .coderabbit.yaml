@@ -31,6 +31,11 @@ reviews:
         Web layer. Keep logic in app/session.py (no FastAPI imports there) so it is tested
         without a server; app/main.py stays a thin wrapper. Each WebSocket connection must get
         its own ChatSession: visitors must never share chat history. Validate every incoming event.
+    - path: "app/llm*.py"
+      instructions: >-
+        Model calls. The API key comes only from the environment and must never be logged,
+        returned to the browser or committed. Every network call goes through the injected
+        transport/client so tests never hit the network. A failed call must not crash a chat.
     - path: "app/static/**"
       instructions: >-
         Plain HTML/JS, no build step. Text from the server or the user goes through textContent,
