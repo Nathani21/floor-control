@@ -23,10 +23,11 @@ def _format_history(history: list[Message], limit: int = HISTORY_LIMIT) -> str:
 def parse_bid(text: str, fallback: float) -> float:
     """Read a 0–1 score from a model's answer.
 
-    Takes the first number in the text. A value above 1 and up to 100 is read
-    as a percentage. No number at all returns fallback.
+    Takes the first number in the text, including ones written without a
+    leading zero (".8"). A value above 1 and up to 100 is read as a
+    percentage. No number at all returns fallback.
     """
-    match = re.search(r"\d+(?:\.\d+)?", text)
+    match = re.search(r"\d*\.\d+|\d+", text)
     if not match:
         return fallback
     value = float(match.group())

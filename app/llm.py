@@ -4,6 +4,7 @@ OpenRouter speaks the OpenAI Chat Completions format, so this stays simple.
 The HTTP call is a function passed in (transport), so tests never touch the network.
 """
 
+import http.client
 import json
 import os
 import urllib.error
@@ -38,7 +39,11 @@ class Completer(Protocol):
 
 
 def urllib_transport(url: str, headers: dict[str, str], body: bytes, timeout: float) -> tuple[int, bytes]:
-    """POST with urllib. HTTP error statuses are returned, not raised; network failures raise OSError."""
+    """POST with urllib. HTTP error statuses are returned, not raised.
+
+    Network failures raise OSError; a connection cut off mid-response raises
+    http.client.HTTPException (for example IncompleteRead), which is not an OSError.
+    """
     request = urllib.request.Request(url, data=body, headers=headers, method="POST")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
@@ -91,7 +96,7 @@ class OpenRouterClient:
         }
         try:
             status, raw = self.transport(OPENROUTER_URL, headers, body, self.timeout)
-        except OSError as error:  # no connection, DNS failure, timeout
+        except (OSError, http.client.HTTPException) as error:  # no connection, timeout, cut-off response
             raise LLMError("could not reach OpenRouter. Check your internet connection") from error
 
         if status == 401:

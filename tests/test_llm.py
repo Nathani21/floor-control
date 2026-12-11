@@ -1,3 +1,4 @@
+import http.client
 import json
 
 import pytest
@@ -69,8 +70,12 @@ def test_errors_become_readable_llm_errors(status, body, message):
         client.complete(MESSAGES)
 
 
-def test_network_failure_is_an_llm_error():
-    client = OpenRouterClient(api_key="k", transport=FakeTransport(raises=TimeoutError("slow")))
+@pytest.mark.parametrize(
+    "failure",
+    [TimeoutError("slow"), ConnectionResetError("reset"), http.client.IncompleteRead(b"partial", 100)],
+)
+def test_network_failure_is_an_llm_error(failure):
+    client = OpenRouterClient(api_key="k", transport=FakeTransport(raises=failure))
     with pytest.raises(LLMError, match="could not reach"):
         client.complete(MESSAGES)
     assert client.requests_made == 1  # failed requests still count

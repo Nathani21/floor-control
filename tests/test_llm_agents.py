@@ -33,7 +33,17 @@ HISTORY = [Message("human", "hello"), Message("Bayo", "hi there"), Message("huma
 
 @pytest.mark.parametrize(
     "text, expected",
-    [("0.8", 0.8), ("Score: 0.35", 0.35), ("1", 1.0), ("0", 0.0), ("75", 0.75), ("750", 1.0), ("nope", 0.42)],
+    [
+        ("0.8", 0.8),
+        (".8", 0.8),  # no leading zero
+        ("Score: .35", 0.35),
+        ("Score: 0.35", 0.35),
+        ("1", 1.0),
+        ("0", 0.0),
+        ("75", 0.75),
+        ("750", 1.0),
+        ("nope", 0.42),
+    ],
 )
 def test_parse_bid(text, expected):
     assert parse_bid(text, fallback=0.42) == pytest.approx(expected)
