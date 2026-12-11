@@ -84,6 +84,11 @@
     <div>
       <label for="strategy">Strategy</label>
       <select id="strategy" disabled></select>
+      <label for="agent-mode">Agents</label>
+      <select id="agent-mode" disabled>
+        <option value="mock">Mock (offline)</option>
+        <option value="llm">LLM (OpenRouter)</option>
+      </select>
       <span id="status">Connecting…</span>
     </div>
   </header>
@@ -110,6 +115,7 @@
           <dt>Silence rate</dt><dd id="m-silence">0%</dd>
           <dt>Fairness (Gini, 0 = equal)</dt><dd id="m-gini">0.00</dd>
           <dt>Redundancy</dt><dd id="m-redundancy">0.00</dd>
+          <dt>Model requests</dt><dd id="m-llm">0</dd>
         </dl>
       </section>
     </aside>
@@ -118,7 +124,8 @@
   <script>
     // All text from the server goes through textContent, never innerHTML.
     const $ = (id) => document.getElementById(id);
-    const log = $("log"), select = $("strategy"), input = $("text"), sendButton = $("send");
+    const log = $("log"), select = $("strategy"), modeSelect = $("agent-mode");
+    const input = $("text"), sendButton = $("send");
     const agentCards = new Map();
     let socket;
 
@@ -148,7 +155,7 @@
     function percent(x) { return `${Math.round(x * 100)}%`; }
 
     function setEnabled(on) {
-      input.disabled = !on; sendButton.disabled = !on; select.disabled = !on;
+      input.disabled = !on; sendButton.disabled = !on; select.disabled = !on; modeSelect.disabled = !on;
     }
 
     function showSession(event) {
@@ -158,6 +165,12 @@
         return option;
       }));
       select.value = event.strategy;
+
+      const llmOption = modeSelect.querySelector('option[value="llm"]');
+      llmOption.disabled = !event.llm_available;
+      llmOption.textContent = event.llm_available ? "LLM (OpenRouter)" : "LLM (needs API key)";
+      modeSelect.value = event.agent_mode;
+      $("m-llm").textContent = event.llm_requests_total;
 
       agentCards.clear();
       $("agents").replaceChildren(...event.agents.map((agent) => {
@@ -176,7 +189,8 @@
 
       log.replaceChildren();
       showMetrics({ turns: 0, overlap_rate: 0, silence_rate: 0, fairness_gini: 0, redundancy: 0 });
-      note(`New chat under “${event.strategy}”. Say something.`);
+      const who = event.agent_mode === "llm" ? `LLM agents (${event.llm_model}, ${event.bid_mode === "llm" ? "model" : "keyword"} bids)` : "mock agents";
+      note(`New chat under “${event.strategy}” with ${who}. Say something.`);
       setEnabled(true);
       input.focus();
     }
@@ -204,6 +218,13 @@
       if (event.speakers.length === 0) note("Nobody took the floor");
       for (const reply of event.replies) bubble("agent", reply.sender, reply.text);
       showMetrics(event.metrics);
+      $("m-llm").textContent = event.llm_requests_total;
+    }
+
+    function waiting(on) {
+      setEnabled(!on);
+      $("status").textContent = on ? "Waiting for the agents…" : "";
+      if (!on) input.focus();
     }
 
     function connect() {
@@ -218,8 +239,8 @@
         let event;
         try { event = JSON.parse(message.data); } catch { return; }
         if (event.type === "session") showSession(event);
-        else if (event.type === "turn") showTurn(event);
-        else if (event.type === "error") note(event.message, "error");
+        else if (event.type === "turn") { showTurn(event); waiting(false); }
+        else if (event.type === "error") { note(event.message, "error"); waiting(false); }
       });
     }
 
@@ -228,6 +249,7 @@
       const text = input.value.trim();
       if (!text || socket.readyState !== WebSocket.OPEN) return;
       bubble("human", "", text);
+      waiting(true); // re-enabled when the turn (or an error) comes back
       socket.send(JSON.stringify({ type: "say", text }));
       input.value = "";
     });
@@ -236,6 +258,13 @@
       if (socket.readyState === WebSocket.OPEN) {
         setEnabled(false); // showSession() re-enables once the new chat is ready
         socket.send(JSON.stringify({ type: "strategy", name: select.value }));
+      }
+    });
+
+    modeSelect.addEventListener("change", () => {
+      if (socket.readyState === WebSocket.OPEN) {
+        setEnabled(false); // showSession() re-enables once the new chat is ready
+        socket.send(JSON.stringify({ type: "agents", mode: modeSelect.value }));
       }
     });
 
