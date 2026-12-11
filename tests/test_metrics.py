@@ -143,6 +143,9 @@ def test_summarize_no_control_vs_bidding():
         ("python_script", {"python", "script"}),  # underscores separate words
         ("café", {"café"}),
         ("don't stop", {"don't", "stop"}),
+        ("don\u2019t stop", {"don't", "stop"}),  # curly apostrophe from phone keyboards
+        ("'python' rocks", {"python", "rocks"}),  # quotes around a word are not part of it
+        ("!!!' ' ''", set()),  # apostrophes alone are not words
         ("नमस्ते", {"नमस्ते"}),  # one word, marks included
         ("", set()),
     ],
@@ -164,6 +167,7 @@ def test_snake_case_keyword_still_raises_bid():
         ("python_script", "my python code crashed", 0.1),  # only half the keyword
         ("Blood Pressure", "my blood pressure is high", 0.4),  # multi-word, case-insensitive
         ("___", "___ anything", 0.1),  # a keyword with no words never matches
+        ("!!!'", "'", 0.1),  # nor does one made of punctuation and apostrophes
     ],
 )
 def test_custom_multi_word_keywords(keyword, text, expected):
