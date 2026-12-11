@@ -39,18 +39,26 @@ def tokenize(text: str) -> set[str]:
     """Lowercase words in a text, without punctuation, in any script.
 
     Text is NFC-normalised first, so "café" typed as one character or as
-    "e" plus a combining accent gives the same word.
+    "e" plus a combining accent gives the same word. Apostrophes count only
+    inside a word: "don't" stays whole, "'python'" becomes "python", and a
+    lone "'" is not a word. Phone keyboards' curly apostrophe (’) counts as '.
     """
     words: set[str] = set()
     current: list[str] = []
-    for char in unicodedata.normalize("NFC", text).lower():
+
+    def flush() -> None:
+        word = "".join(current).strip("'")
+        if word:
+            words.add(word)
+        current.clear()
+
+    text = unicodedata.normalize("NFC", text).lower().replace("\u2019", "'")
+    for char in text:
         if _is_word_char(char):
             current.append(char)
-        elif current:
-            words.add("".join(current))
-            current = []
-    if current:
-        words.add("".join(current))
+        else:
+            flush()
+    flush()
     return words
 
 
