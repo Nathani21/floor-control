@@ -1,0 +1,63 @@
+{
+  "scenarios": [
+    {
+      "name": "direct-address",
+      "description": "The person names who they want. Every strategy except no-control and round-robin should route these perfectly.",
+      "turns": [
+        {"text": "Ada, my deploy keeps failing on the server", "expected": ["Ada"]},
+        {"text": "Bayo, is it bad that I only sleep five hours?", "expected": ["Bayo"]},
+        {"text": "@Chi will inflation push the naira down again?", "expected": ["Chi"]},
+        {"text": "What do you think about my budget, Chi?", "expected": ["Chi"]},
+        {"text": "@Ada can you look at this python error", "expected": ["Ada"]},
+        {"text": "Bayo: my back pain is worse in the morning", "expected": ["Bayo"]}
+      ]
+    },
+    {
+      "name": "expertise-questions",
+      "description": "Nobody is named, but each question clearly belongs to one expert.",
+      "turns": [
+        {"text": "My python api returns a 500 error after I deploy", "expected": ["Ada"]},
+        {"text": "I get headaches and pain when I skip meals, is my diet the problem?", "expected": ["Bayo"]},
+        {"text": "Food prices keep rising, how do I plan a budget?", "expected": ["Chi"]},
+        {"text": "There's a bug in my code and the api times out", "expected": ["Ada"]},
+        {"text": "How many hours of sleep does an adult need?", "expected": ["Bayo"]},
+        {"text": "Is it smart to save money in dollars when the naira is falling?", "expected": ["Chi"]}
+      ]
+    },
+    {
+      "name": "small-talk",
+      "description": "Nothing here needs an expert. The right answer is silence.",
+      "turns": [
+        {"text": "Good morning everyone", "expected": []},
+        {"text": "Nice weather today", "expected": []},
+        {"text": "lol that was funny", "expected": []},
+        {"text": "Thanks, all", "expected": []},
+        {"text": "Okay, I'm back", "expected": []}
+      ]
+    },
+    {
+      "name": "open-questions",
+      "description": "Questions for the whole room. Any one agent answering is right; all of them answering is the problem this project fixes.",
+      "turns": [
+        {"text": "What should I learn this year?"},
+        {"text": "Any advice for my final year project?"},
+        {"text": "What do you all think about working from home?"},
+        {"text": "How do I stay productive during exams?"},
+        {"text": "Give me one tip for the week"}
+      ]
+    },
+    {
+      "name": "mixed-meeting",
+      "description": "A realistic mix: addressed, expert, cross-topic, small talk and open questions in one conversation.",
+      "turns": [
+        {"text": "Hi everyone, quick planning chat", "expected": []},
+        {"text": "I want to build a health app in python, where do I start?", "expected": ["Ada", "Bayo"]},
+        {"text": "Bayo, what features would doctors actually want?", "expected": ["Bayo"]},
+        {"text": "How much should I budget for servers each month?", "expected": ["Chi", "Ada"]},
+        {"text": "Ada, which api framework should I pick?", "expected": ["Ada"]},
+        {"text": "Cool, thanks", "expected": []},
+        {"text": "Anything else I should think about?"}
+      ]
+    }
+  ]
+}

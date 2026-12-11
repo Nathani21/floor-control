@@ -26,6 +26,13 @@ reviews:
       instructions: >-
         Check edge cases: no agents, empty text, ties, thresholds exactly at the boundary.
         Floats are compared with pytest.approx, never ==, unless the value is exact by construction.
+    - path: "experiments/**"
+      instructions: >-
+        Experiment runner and scripted scenarios. Scoring logic belongs in
+        floorcontrol/experiments.py (pure, tested); experiments/run.py only does files,
+        arguments and printing. LLM runs must estimate model requests and ask before a
+        large run, because free OpenRouter models allow 50 requests a day without credits.
+        Every expected agent name in scenarios.json must be a real demo agent.
     - path: "app/**/*.py"
       instructions: >-
         Web layer. Keep logic in app/session.py (no FastAPI imports there) so it is tested
