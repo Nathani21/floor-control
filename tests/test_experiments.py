@@ -12,8 +12,10 @@ from floorcontrol.experiments import (
     evaluate,
     parse_scenarios,
     run_scenario,
+    summarize_rows,
     turn_is_right,
 )
+from floorcontrol.agents import MockAgent
 from floorcontrol.models import Message, TurnRecord
 
 NAMES = ("Ada", "Bayo", "Chi")
@@ -112,6 +114,22 @@ def test_run_scenario_bidding_routes_and_stays_quiet():
     assert evaluate(records, scenario, NAMES)["accuracy"] == 1.0
 
 
+@pytest.mark.parametrize("strategy", ["no-control", "round-robin", "addressee-first", "bidding",
+                                      "fair-bidding", "random-backoff"])
+def test_run_scenario_with_no_agents_is_all_silence(strategy):
+    scenario = Scenario("s", (ScriptedTurn("python bug", None), ScriptedTurn("hello", ())))
+    records = run_scenario(scenario, [], strategy, random=lambda: 0.5)
+    assert [r.speakers for r in records] == [[], []]
+    assert evaluate(records, scenario, [])["silence_errors"] == 1
+
+
+def test_run_scenario_tie_goes_to_first_listed_agent():
+    twins = [MockAgent("Ada", "x", ("python", "bug")), MockAgent("Bea", "y", ("python", "bug"))]
+    scenario = Scenario("s", (ScriptedTurn("python bug", ("Ada",)),))
+    records = run_scenario(scenario, twins, "bidding", random=lambda: 0.5)
+    assert records[0].speakers == ["Ada"]
+
+
 def test_check_strategies():
     assert check_strategies(["bidding"]) == ["bidding"]
     with pytest.raises(ValueError, match="chaos"):
@@ -126,6 +144,20 @@ def test_estimate_requests():
     assert runner.estimate_requests(10, ["no-control"], 1, 3, "keywords") == 30
     assert runner.estimate_requests(10, ["bidding"], 2, 3, "llm") == 80
     assert runner.estimate_requests(10, ["round-robin"], 1, 3, "llm") == 10  # never asks for bids
+    # random-backoff can let every agent speak when delays collide
+    assert runner.estimate_requests(10, ["random-backoff"], 1, 3, "keywords") == 30
+
+
+def test_summary_totals_failures_and_weights_accuracy():
+    base = {"overlap_rate": 0, "silence_rate": 0, "silence_errors": 0, "unwanted_replies": 0,
+            "fairness_gini": 0, "redundancy": 0, "llm_requests": 2}
+    rows = [
+        {**base, "strategy": "a", "turns": 3, "accuracy": 1.0, "reply_failures": 1, "bid_fallbacks": 0},
+        {**base, "strategy": "a", "turns": 1, "accuracy": 0.0, "reply_failures": 0, "bid_fallbacks": 2},
+    ]
+    (line,) = summarize_rows(rows, ["a", "missing"])
+    assert line["accuracy"] == pytest.approx(0.75)  # weighted by turns, not 0.5
+    assert (line["reply_failures"], line["bid_fallbacks"], line["llm_requests"]) == (1, 2, 4)
 
 
 def test_summary_puts_best_accuracy_first():
@@ -135,7 +167,7 @@ def test_summary_puts_best_accuracy_first():
         {"strategy": "b", "turns": 2, "accuracy": 1.0, "overlap_rate": 0, "silence_rate": 0, "silence_errors": 0,
          "unwanted_replies": 0, "fairness_gini": 0, "redundancy": 0, "llm_requests": 0},
     ]
-    assert [s["strategy"] for s in runner.summarize_rows(rows, ["a", "b"])] == ["b", "a"]
+    assert [s["strategy"] for s in summarize_rows(rows, ["a", "b"])] == ["b", "a"]
 
 
 def test_mock_run_writes_csv_and_summary(tmp_path, capsys):
@@ -191,27 +223,78 @@ def test_large_llm_run_asks_first_and_can_be_cancelled(tmp_path, capsys):
     assert not (tmp_path / "r.csv").exists()
 
 
-def test_llm_run_uses_the_client(tmp_path, monkeypatch):
-    """A small LLM run with a fake client: every reply and request goes through it."""
+class FakeClient:
+    """Stands in for OpenRouter: answers every request with `answer`, or raises it."""
+
+    model = "fake/model"
+
+    def __init__(self, answer="A real-looking reply."):
+        self.answer = answer
+        self.requests_made = 0
+        self.max_requests = 0
+
+    def complete(self, messages, max_tokens=300, temperature=0.7):
+        self.requests_made += 1
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def llm_run(tmp_path, monkeypatch, fake, turns, extra=(), ask=None):
+    """Run the CLI in LLM mode against a fake client and a small scenario file."""
     from app import llm
 
-    class FakeClient:
-        model = "fake/model"
-        max_requests = 0
-        requests_made = 0
-
-        def complete(self, messages, max_tokens=300, temperature=0.7):
-            self.requests_made += 1
-            return "A real-looking reply."
-
-    fake = FakeClient()
     monkeypatch.setattr(llm, "client_from_env", lambda environ=None: fake)
     scenarios = tmp_path / "s.json"
-    scenarios.write_text(json.dumps(scenario_data({"text": "Ada, my python bug", "expected": ["Ada"]})))
+    scenarios.write_text(json.dumps(scenario_data(*turns)), encoding="utf-8")
     out = tmp_path / "r.csv"
-    code = runner.main(["--agents", "llm", "--runs", "1", "--strategies", "bidding",
-                        "--scenarios", str(scenarios), "--out", str(out)], environ={})
+    asked = []
+
+    def record_ask(prompt):
+        asked.append(prompt)
+        return ask or "y"
+
+    code = runner.main(["--agents", "llm", "--runs", "1", "--scenarios", str(scenarios), "--out", str(out),
+                        *extra], environ={}, ask=record_ask)
+    rows = list(csv.DictReader(out.open(encoding="utf-8"))) if out.exists() else []
+    return code, rows, asked
+
+
+def test_llm_run_uses_the_client(tmp_path, monkeypatch):
+    fake = FakeClient()
+    code, (row,), _ = llm_run(tmp_path, monkeypatch, fake, [{"text": "Ada, my python bug", "expected": ["Ada"]}],
+                              ["--strategies", "bidding"])
     assert code == 0
-    with out.open(encoding="utf-8") as f:
-        (row,) = list(csv.DictReader(f))
-    assert (row["accuracy"], row["llm_requests"]) == ("1.0", "1")
+    assert (row["accuracy"], row["llm_requests"], row["reply_failures"]) == ("1.0", "1", "0")
+
+
+@pytest.mark.parametrize("turns, asks", [(40, False), (41, True)])
+def test_llm_run_asks_only_above_40_requests(tmp_path, monkeypatch, turns, asks):
+    # round-robin with keyword bids = 1 request per turn, so the estimate equals the turn count
+    code, _, asked = llm_run(tmp_path, monkeypatch, FakeClient(), [{"text": f"hi {i}"} for i in range(turns)],
+                             ["--strategies", "round-robin"])
+    assert code == 0
+    assert bool(asked) is asks
+
+
+def test_failed_replies_are_reported_not_hidden(tmp_path, monkeypatch, capsys):
+    from app.llm import LLMError
+
+    fake = FakeClient(LLMError("rate limit reached"))
+    code, (row,), _ = llm_run(tmp_path, monkeypatch, fake, [{"text": "Ada, my python bug", "expected": ["Ada"]}],
+                              ["--strategies", "bidding"])
+    assert code == 3
+    assert row["accuracy"] == "1.0"  # the floor went to Ada...
+    assert row["reply_failures"] == "1"  # ...but her reply failed, and the row says so
+    out = capsys.readouterr().out
+    assert "WARNING: 1 model replies failed" in out
+    assert "WARNING" in (tmp_path / "summary.md").read_text(encoding="utf-8")
+
+
+def test_bid_fallbacks_are_counted(tmp_path, monkeypatch, capsys):
+    fake = FakeClient("no idea")  # not a number, so every model bid falls back to keywords
+    code, (row,), _ = llm_run(tmp_path, monkeypatch, fake, [{"text": "my python bug"}],
+                              ["--strategies", "bidding", "--bid-mode", "llm"])
+    assert code == 0
+    assert row["bid_fallbacks"] == "3"
+    assert "3 model bids fell back to keyword bids" in capsys.readouterr().out

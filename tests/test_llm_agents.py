@@ -66,6 +66,21 @@ def test_llm_bid_falls_back_to_keywords(answer):
     assert agent(FakeClient(answer), "llm").bid(HISTORY[-1], HISTORY) == pytest.approx(0.7)
 
 
+def test_failures_and_fallbacks_are_counted():
+    a = agent(FakeClient("no idea", LLMError("down"), LLMError("down")), "llm")
+    a.bid(HISTORY[-1], HISTORY)  # not a number
+    a.bid(HISTORY[-1], HISTORY)  # error
+    a.reply(HISTORY[-1], HISTORY)  # error
+    assert (a.bid_fallbacks, a.reply_failures) == (2, 1)
+
+
+def test_successful_calls_count_nothing():
+    a = agent(FakeClient("0.9", "Fine."), "llm")
+    a.bid(HISTORY[-1], HISTORY)
+    a.reply(HISTORY[-1], HISTORY)
+    assert (a.bid_fallbacks, a.reply_failures) == (0, 0)
+
+
 def test_never_bids_on_own_message():
     client = FakeClient("1.0")
     assert agent(client, "llm").bid(Message("Ada", "python bug"), HISTORY) == 0.0
