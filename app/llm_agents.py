@@ -20,7 +20,7 @@ def _format_history(history: list[Message], limit: int = HISTORY_LIMIT) -> str:
     return "\n".join(f"{m.sender}: {m.text}" for m in history[-limit:])
 
 
-def parse_bid(text: str, fallback: float) -> float:
+def parse_bid(text: str, fallback: float | None) -> float | None:
     """Read a 0–1 score from a model's answer.
 
     Takes the first number in the text, including ones written without a
@@ -56,6 +56,8 @@ class LLMAgent:
         if self.bid_mode not in BID_MODES:
             raise ValueError(f"bid_mode must be one of {BID_MODES}, not {self.bid_mode!r}")
         self._keywords = MockAgent(self.name, self.persona, self.expertise)
+        self.reply_failures = 0  # replies that became a "[... could not reply]" note
+        self.bid_fallbacks = 0  # model bids that fell back to keywords (bid_mode "llm" only)
 
     def bid(self, message: Message, history: list[Message]) -> float:
         """Keyword bid, or the model's 0–1 score when bid_mode is "llm"."""
@@ -79,8 +81,13 @@ class LLMAgent:
         try:
             answer = self.client.complete(prompt, max_tokens=200, temperature=0.0)
         except LLMError:
+            self.bid_fallbacks += 1
             return keyword_bid
-        return parse_bid(answer, keyword_bid)
+        score = parse_bid(answer, None)
+        if score is None:
+            self.bid_fallbacks += 1
+            return keyword_bid
+        return score
 
     def reply(self, message: Message, history: list[Message]) -> str:
         """The model's reply in character, or a short note if the call failed."""
@@ -100,6 +107,7 @@ class LLMAgent:
         try:
             text = self.client.complete(prompt, max_tokens=800, temperature=0.7)
         except LLMError as error:
+            self.reply_failures += 1
             return f"[{self.name} could not reply: {error}]"
         # Models sometimes start with their own name ("Ada: ..."); the chat already shows it.
         return re.sub(rf"^\s*{re.escape(self.name)}\s*:\s*", "", text)
