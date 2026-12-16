@@ -106,3 +106,60 @@ def demo_agents() -> list[MockAgent]:
         MockAgent("Bayo", "doctor", ("health", "sleep", "pain", "diet", "doctor")),
         MockAgent("Chi", "economist", ("money", "price", "inflation", "naira", "budget")),
     ]
+
+
+QUESTION_WORDS = frozenset(
+    {"what", "how", "why", "when", "where", "who", "which", "should", "can", "could", "is", "are",
+     "do", "does", "any", "advice", "tips", "help", "give", "tell", "recommend", "suggest"}
+)
+
+
+def looks_like_question(text: str) -> bool:
+    """A question mark, or a first word that usually starts a question or a request for help."""
+    if "?" in text:
+        return True
+    words = text.strip().lower().split()
+    return bool(words) and words[0].strip(",.:;!") in QUESTION_WORDS
+
+
+@dataclass
+class GeneralistAgent:
+    """An agent that could answer almost anything, so several agents want the floor at once.
+
+    Stands in for an LLM's own judgement of "should I answer this?":
+    0.6 for anything that looks like a question, plus 0.1 per interest keyword
+    (capped at 1.0), and 0.1 for small talk. Interests give a mild preference,
+    not a specialty, so bids are often equal and agents genuinely compete.
+    """
+
+    name: str
+    persona: str
+    expertise: tuple[str, ...] = ()
+
+    def bid(self, message: Message, history: list[Message]) -> float:
+        """How much this agent wants to answer, 0.0 to 1.0.
+
+        0.0 for its own message, 0.1 for anything that isn't question-like,
+        otherwise 0.6 plus 0.1 per matching interest keyword, capped at 1.0.
+        history is accepted to match the Agent protocol and not used.
+        """
+        if message.sender == self.name:
+            return 0.0
+        if not looks_like_question(message.text):
+            return 0.1
+        words = tokenize(message.text)
+        hits = sum(1 for keyword in self.expertise if _keyword_matches(keyword, words))
+        return min(1.0, 0.6 + 0.1 * hits)
+
+    def reply(self, message: Message, history: list[Message]) -> str:
+        """A fixed, offline reply: the persona in brackets and the first 60 characters of the message."""
+        return f"({self.persona}) On \"{message.text[:60]}\": here is my take."
+
+
+def generalist_agents() -> list[GeneralistAgent]:
+    """Three all-rounders with overlapping interests: the hard case for floor control."""
+    return [
+        GeneralistAgent("Ada", "all-round assistant who likes tech", ("code", "python", "app", "learn")),
+        GeneralistAgent("Bayo", "all-round assistant who likes wellbeing", ("sleep", "health", "exams", "learn")),
+        GeneralistAgent("Chi", "all-round assistant who likes planning", ("budget", "money", "plan", "project")),
+    ]
