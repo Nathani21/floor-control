@@ -137,6 +137,12 @@ class GeneralistAgent:
     expertise: tuple[str, ...] = ()
 
     def bid(self, message: Message, history: list[Message]) -> float:
+        """How much this agent wants to answer, 0.0 to 1.0.
+
+        0.0 for its own message, 0.1 for anything that isn't question-like,
+        otherwise 0.6 plus 0.1 per matching interest keyword, capped at 1.0.
+        history is accepted to match the Agent protocol and not used.
+        """
         if message.sender == self.name:
             return 0.0
         if not looks_like_question(message.text):
@@ -146,6 +152,7 @@ class GeneralistAgent:
         return min(1.0, 0.6 + 0.1 * hits)
 
     def reply(self, message: Message, history: list[Message]) -> str:
+        """A fixed, offline reply: the persona in brackets and the first 60 characters of the message."""
         return f"({self.persona}) On \"{message.text[:60]}\": here is my take."
 
 

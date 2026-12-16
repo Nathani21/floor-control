@@ -44,7 +44,7 @@ class Timing:
     reaction: from the message arriving to an agent deciding whether to answer.
     generation: from starting a reply to posting it (model latency).
     sense_delay: from an agent starting to type to others seeing it.
-    backoff_window: the longest wait for the backoff protocols.
+    backoff_window: the longest wait for the backoff protocols (jitter included).
     threshold: the bid an agent needs before it wants to speak at all.
     """
 
@@ -91,6 +91,7 @@ class TimedTurn:
     bids: dict[str, float]
     protocol: str
     attempts: list[Attempt] = field(default_factory=list)
+    replies: list[str] = field(default_factory=list)  # reply texts in speaker order, once generated
 
     @property
     def speakers(self) -> list[str]:
@@ -118,9 +119,13 @@ class TimedTurn:
         """Total writing time thrown away (for a real model: tokens paid for and discarded)."""
         return sum(a.wasted_seconds for a in self.attempts)
 
-    def to_record(self, replies: Sequence[str] = ()) -> TurnRecord:
-        """The same turn as a Part 1 TurnRecord, so metrics and scoring can be reused."""
-        return TurnRecord(self.message, self.addressee, dict(self.bids), self.speakers, self.protocol, list(replies))
+    def to_record(self, replies: Sequence[str] | None = None) -> TurnRecord:
+        """The same turn as a Part 1 TurnRecord, so metrics and scoring can be reused.
+
+        Uses the stored replies unless others are given (for a lone simulate_turn).
+        """
+        texts = self.replies if replies is None else replies
+        return TurnRecord(self.message, self.addressee, dict(self.bids), self.speakers, self.protocol, list(texts))
 
 
 def _uniform(random: Callable[[], float], span: tuple[float, float]) -> float:
@@ -175,8 +180,9 @@ def simulate_turn(message: Message, agents: Sequence[Agent], history: list[Messa
         if not addressee and protocol == "random-backoff":
             wait = timing.backoff_window * random()
         elif not addressee and protocol == "bid-backoff":
-            # Higher bids wait less; a little jitter (10% of the window) splits exact ties.
-            wait = timing.backoff_window * ((1 - bids[name]) + 0.1 * random())
+            # Higher bids wait less. 90% of the window follows the bid and the last 10%
+            # is jitter that splits exact ties, so the wait never exceeds the window.
+            wait = timing.backoff_window * (0.9 * (1 - bids[name]) + 0.1 * random())
         decide_at[name] = _uniform(random, timing.reaction) + wait
 
     for name in sorted(contenders, key=lambda n: (decide_at[n], names.index(n))):
@@ -202,16 +208,22 @@ def simulate_turn(message: Message, agents: Sequence[Agent], history: list[Messa
 
 def simulate_conversation(texts: Sequence[str], agents: Sequence[Agent], protocol: str, timing: Timing,
                           random: Callable[[], float]) -> list[TimedTurn]:
-    """Simulate human messages one after another. Posted replies join the shared history."""
+    """Simulate human messages one after another. Posted replies join the shared history.
+
+    Agents answering the same message write at the same time, so each one sees the
+    history as it was when the message arrived, not its rivals' replies. Reply texts
+    are stored on each turn in speaker order.
+    """
+    by_name = {a.name: a for a in agents}
     history: list[Message] = []
     turns = []
     for text in texts:
         message = Message(HUMAN, text)
         history.append(message)
-        turn = simulate_turn(message, agents, list(history), protocol, timing, random)
-        by_name = {a.name: a for a in agents}
-        for name in turn.speakers:
-            history.append(Message(name, by_name[name].reply(message, history)))
+        snapshot = list(history)
+        turn = simulate_turn(message, agents, snapshot, protocol, timing, random)
+        turn.replies = [by_name[name].reply(message, snapshot) for name in turn.speakers]
+        history.extend(Message(name, text) for name, text in zip(turn.speakers, turn.replies))
         turns.append(turn)
     return turns
 

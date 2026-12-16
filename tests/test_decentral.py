@@ -98,8 +98,16 @@ def test_bid_backoff_lets_the_keenest_agent_go_first():
     agents = [MockAgent("Ada", "x", ("python",)), MockAgent("Bayo", "y", ("python", "bug"))]
     timing = Timing(reaction=(0.5, 0.5), generation=(2.0, 2.0), threshold=0.4)
     t = simulate_turn(Message("human", "python bug"), agents, [], "bid-backoff", timing, seq(0.0, 0.0))
-    # Ada bids 0.4 -> waits 1.2 s; Bayo bids 0.7 -> waits 0.6 s
+    # Ada bids 0.4 -> waits 2 * 0.9 * 0.6 = 1.08 s; Bayo bids 0.7 -> waits 2 * 0.9 * 0.3 = 0.54 s
     assert t.speakers == ["Bayo"]
+
+
+def test_bid_backoff_never_waits_longer_than_the_window():
+    # A zero bid with the largest jitter is the longest possible wait.
+    agents = [MockAgent("Ada", "x")]
+    timing = Timing(reaction=(0.0, 0.0), generation=(1.0, 1.0), threshold=0.0, backoff_window=2.0)
+    t = simulate_turn(Message("human", "anything"), agents, [], "bid-backoff", timing, seq(0.999999))
+    assert t.attempts[0].start <= 2.0
 
 
 def test_random_backoff_spreads_agents_out():
@@ -164,6 +172,27 @@ def test_conversation_history_and_records_feed_part_1_metrics():
     scores = summarize(records, ["Ada", "Bayo"])
     assert scores["overlap_rate"] == pytest.approx(2 / 3)
     assert scores["silence_rate"] == pytest.approx(1 / 3)
+
+
+def test_conversation_keeps_replies_so_redundancy_is_measured():
+    turns = simulate_conversation(["python bug?"], keen("Ada", "Bayo"), "free-for-all", TIMING, seq())
+    assert len(turns[0].replies) == 2
+    record = turns[0].to_record()
+    assert record.replies == turns[0].replies
+    assert summarize([record], ["Ada", "Bayo"])["redundancy"] > 0.5  # identical template replies
+
+
+def test_concurrent_speakers_only_see_history_from_before_the_turn():
+    seen = {}
+
+    class Recorder(MockAgent):
+        def reply(self, message, history):
+            seen[self.name] = [m.sender for m in history]
+            return f"{self.name} says hi"
+
+    agents = [Recorder("Ada", "x", ("python", "bug")), Recorder("Bayo", "y", ("python", "bug"))]
+    simulate_conversation(["hello", "python bug?"], agents, "free-for-all", TIMING, seq())
+    assert seen["Ada"] == seen["Bayo"] == ["human", "human"]  # not each other's replies
 
 
 def test_same_seed_same_result():
