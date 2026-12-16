@@ -102,11 +102,22 @@ def test_bid_backoff_lets_the_keenest_agent_go_first():
     assert t.speakers == ["Bayo"]
 
 
+class ZeroBidder(MockAgent):
+    """Bids exactly 0.0 (MockAgent never goes below 0.1)."""
+
+    def bid(self, message, history):
+        return 0.0
+
+
 def test_bid_backoff_never_waits_longer_than_the_window():
-    # A zero bid with the largest jitter is the longest possible wait.
-    agents = [MockAgent("Ada", "x")]
+    # A true zero bid at threshold 0.0 (exactly on the boundary) plus the largest jitter is
+    # the longest possible wait: 2 * (0.9 + 0.1 * 0.999999) = 1.9999998. The old formula
+    # gave 2 * (1 + 0.0999999) = 2.1999998, past the window.
+    agents = [ZeroBidder("Ada", "x")]
     timing = Timing(reaction=(0.0, 0.0), generation=(1.0, 1.0), threshold=0.0, backoff_window=2.0)
     t = simulate_turn(Message("human", "anything"), agents, [], "bid-backoff", timing, seq(0.999999))
+    assert t.bids == {"Ada": 0.0}
+    assert t.attempts[0].start == pytest.approx(1.9999998)
     assert t.attempts[0].start <= 2.0
 
 
