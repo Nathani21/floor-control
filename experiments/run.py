@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from floorcontrol import STRATEGY_NAMES, demo_agents
-from floorcontrol.experiments import check_strategies, evaluate, parse_scenarios, run_scenario
+from floorcontrol.experiments import check_strategies, evaluate, parse_scenarios, run_scenario, summarize_rows
 
 HERE = Path(__file__).parent
 DEFAULT_SCENARIOS = HERE / "scenarios.json"
@@ -26,7 +26,7 @@ DEFAULT_OUT = Path("results") / "results.csv"
 LLM_CONFIRM_ABOVE = 40  # estimated requests; free OpenRouter models allow 50 a day without credits
 
 SCORES = ("accuracy", "silence_errors", "unwanted_replies", "overlap_rate", "silence_rate",
-          "fairness_gini", "redundancy", "llm_requests")
+          "fairness_gini", "redundancy", "llm_requests", "reply_failures", "bid_fallbacks")
 
 
 def build_agents(mode: str, client=None, bid_mode: str = "keywords") -> list:
@@ -41,15 +41,17 @@ def build_agents(mode: str, client=None, bid_mode: str = "keywords") -> list:
 
 
 def estimate_requests(turns: int, strategies: Sequence[str], runs: int, agents: int, bid_mode: str) -> int:
-    """Rough upper estimate of model requests for an LLM run.
+    """Upper estimate of model requests for an LLM run.
 
-    no-control replies with every agent; the others with at most one. LLM bids add
-    one request per agent per turn for the strategies that ask for bids.
+    no-control replies with every agent, and random-backoff can too when delays
+    collide; the others reply with at most one. LLM bids add one request per agent
+    per turn for the strategies that ask for bids.
     """
     bidders = {"bidding", "fair-bidding", "random-backoff"}
+    many_speakers = {"no-control", "random-backoff"}
     total = 0
     for name in strategies:
-        replies = agents if name == "no-control" else 1
+        replies = agents if name in many_speakers else 1
         bids = agents if bid_mode == "llm" and name in bidders else 0
         total += turns * (replies + bids)
     return total * runs
@@ -73,48 +75,26 @@ def run_all(scenarios, strategies: Sequence[str], runs: int, seed: int, mode: st
                     "strategy": name,
                     **scores,
                     "llm_requests": getattr(client, "requests_made", 0) - before,
+                    # A failed model reply still counts as the agent "speaking" for accuracy,
+                    # so failures are reported next to the scores, never hidden in them.
+                    "reply_failures": sum(getattr(a, "reply_failures", 0) for a in agents),
+                    "bid_fallbacks": sum(getattr(a, "bid_fallbacks", 0) for a in agents),
                 })
     return rows
-
-
-def summarize_rows(rows: list[dict], strategies: Sequence[str]) -> list[dict]:
-    """One line per strategy, best accuracy first.
-
-    accuracy, overlap_rate and silence_rate are weighted by turns (so long scenarios
-    count more); errors and requests are totals; fairness and redundancy are plain means.
-    """
-    summary = []
-    for name in strategies:
-        mine = [r for r in rows if r["strategy"] == name]
-        turns = sum(r["turns"] for r in mine)
-        if not turns:
-            continue
-        weighted = lambda key: sum(r[key] * r["turns"] for r in mine) / turns  # noqa: E731
-        summary.append({
-            "strategy": name,
-            "turns": turns,
-            "accuracy": weighted("accuracy"),
-            "overlap_rate": weighted("overlap_rate"),
-            "silence_rate": weighted("silence_rate"),
-            "silence_errors": sum(r["silence_errors"] for r in mine),
-            "unwanted_replies": sum(r["unwanted_replies"] for r in mine),
-            "fairness_gini": sum(r["fairness_gini"] for r in mine) / len(mine),
-            "redundancy": sum(r["redundancy"] for r in mine) / len(mine),
-            "llm_requests": sum(r["llm_requests"] for r in mine),
-        })
-    return sorted(summary, key=lambda s: -s["accuracy"])
 
 
 def format_table(summary: list[dict]) -> str:
     """The summary as a Markdown table, ready for the README or the report."""
     lines = [
-        "| Strategy | Accuracy | Overlap | Silence errors | Unwanted replies | Fairness (Gini) | Redundancy | Model requests |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Strategy | Accuracy | Overlap | Silence errors | Unwanted replies | Fairness (Gini) | Redundancy "
+        "| Model requests | Failed replies | Bid fallbacks |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for s in summary:
         lines.append(
             f"| {s['strategy']} | {s['accuracy']:.0%} | {s['overlap_rate']:.0%} | {s['silence_errors']} | "
-            f"{s['unwanted_replies']} | {s['fairness_gini']:.2f} | {s['redundancy']:.2f} | {s['llm_requests']} |"
+            f"{s['unwanted_replies']} | {s['fairness_gini']:.2f} | {s['redundancy']:.2f} | {s['llm_requests']} | "
+            f"{s['reply_failures']} | {s['bid_fallbacks']} |"
         )
     return "\n".join(lines)
 
@@ -149,7 +129,11 @@ def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
 
 def main(argv: Sequence[str] | None = None, environ: dict[str, str] | None = None,
          ask=input) -> int:
-    """Command-line entry point. Returns the exit code."""
+    """Command-line entry point.
+
+    Exit codes: 0 ok, 1 cancelled, 2 bad input or no API key,
+    3 finished but some model replies failed (results saved, marked unreliable).
+    """
     args = parse_args(argv)
     try:
         strategies = check_strategies([s.strip() for s in args.strategies.split(",") if s.strip()])
@@ -190,10 +174,19 @@ def main(argv: Sequence[str] | None = None, environ: dict[str, str] | None = Non
     header = f"{args.agents} agents, {len(scenarios)} scenarios, {args.runs} run(s), seed {args.seed}"
     if client is not None:
         header += f", model {client.model}, {args.bid_mode} bids"
-    (args.out.parent / "summary.md").write_text(f"{header}\n\n{table}\n", encoding="utf-8")
-    print(f"\n{header}\n\n{table}\n\nSaved {len(rows)} rows to {args.out} and the table to "
+    failures = sum(r["reply_failures"] for r in rows)
+    fallbacks = sum(r["bid_fallbacks"] for r in rows)
+    notes = []
+    if failures:
+        notes.append(f"WARNING: {failures} model replies failed. Accuracy counts where the floor went, "
+                     "not whether the reply worked; rerun before using these numbers.")
+    if fallbacks:
+        notes.append(f"Note: {fallbacks} model bids fell back to keyword bids.")
+    report = "\n\n".join([header, table, *notes])
+    (args.out.parent / "summary.md").write_text(report + "\n", encoding="utf-8")
+    print(f"\n{report}\n\nSaved {len(rows)} rows to {args.out} and the table to "
           f"{args.out.parent / 'summary.md'}")
-    return 0
+    return 3 if failures else 0
 
 
 if __name__ == "__main__":

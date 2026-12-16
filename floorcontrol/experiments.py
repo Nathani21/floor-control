@@ -130,6 +130,43 @@ def evaluate(records: Sequence[TurnRecord], scenario: Scenario,
     }
 
 
+def summarize_rows(rows: Sequence[dict[str, Any]], strategies: Sequence[str]) -> list[dict[str, Any]]:
+    """One line per strategy from many evaluate() rows, best accuracy first.
+
+    accuracy, overlap_rate and silence_rate are weighted by turns, so long scenarios
+    count more; error counts, model requests and model failures are totals;
+    fairness and redundancy are plain means. Strategies with no rows are left out.
+    """
+    summary = []
+    for name in strategies:
+        mine = [r for r in rows if r["strategy"] == name]
+        turns = sum(r["turns"] for r in mine)
+        if not turns:
+            continue
+
+        def weighted(key: str) -> float:
+            return sum(r[key] * r["turns"] for r in mine) / turns
+
+        def total(key: str) -> int:
+            return sum(r.get(key, 0) for r in mine)
+
+        summary.append({
+            "strategy": name,
+            "turns": turns,
+            "accuracy": weighted("accuracy"),
+            "overlap_rate": weighted("overlap_rate"),
+            "silence_rate": weighted("silence_rate"),
+            "silence_errors": total("silence_errors"),
+            "unwanted_replies": total("unwanted_replies"),
+            "fairness_gini": sum(r["fairness_gini"] for r in mine) / len(mine),
+            "redundancy": sum(r["redundancy"] for r in mine) / len(mine),
+            "llm_requests": total("llm_requests"),
+            "reply_failures": total("reply_failures"),
+            "bid_fallbacks": total("bid_fallbacks"),
+        })
+    return sorted(summary, key=lambda s: -s["accuracy"])
+
+
 def check_strategies(names: Sequence[str]) -> list[str]:
     """Return the names if all are known strategies, else raise ValueError listing the bad ones."""
     unknown = [n for n in names if n not in STRATEGY_NAMES]
