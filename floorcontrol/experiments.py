@@ -7,7 +7,10 @@ a right answer:
   "expected": []               nobody should answer (small talk)
   no "expected"                any single agent is fine (an open question)
 
-Pure logic: no files, no network. The runner in experiments/run.py does the I/O.
+Part 1 (central referee) runs through run_scenario/evaluate; Part 2 (no referee,
+simulated time) through run_timed_scenario/evaluate_timed. Both share the scoring.
+
+Pure logic: no files, no network. The runners in experiments/ do the I/O.
 """
 
 from collections.abc import Callable, Sequence
@@ -16,6 +19,7 @@ from typing import Any
 
 from .agents import Agent
 from .controller import FloorController
+from .decentral import TimedTurn, Timing, simulate_conversation, timing_scores
 from .metrics import summarize
 from .models import TurnRecord
 from .strategies import STRATEGY_NAMES, make_strategy
@@ -130,16 +134,32 @@ def evaluate(records: Sequence[TurnRecord], scenario: Scenario,
     }
 
 
-def summarize_rows(rows: Sequence[dict[str, Any]], strategies: Sequence[str]) -> list[dict[str, Any]]:
-    """One line per strategy from many evaluate() rows, best accuracy first.
+def run_timed_scenario(scenario: Scenario, agents: Sequence[Agent], protocol: str, timing: Timing,
+                       random: Callable[[], float]) -> list[TimedTurn]:
+    """Part 2: play the scenario with no referee, in simulated time."""
+    return simulate_conversation([t.text for t in scenario.turns], agents, protocol, timing, random)
+
+
+def evaluate_timed(turns: Sequence[TimedTurn], scenario: Scenario,
+                   agent_names: Sequence[str]) -> dict[str, float | int]:
+    """evaluate() for Part 2 turns, plus waiting time and wasted work from timing_scores()."""
+    records = [t.to_record() for t in turns]
+    return {**evaluate(records, scenario, agent_names), **timing_scores(turns)}
+
+
+def summarize_rows(rows: Sequence[dict[str, Any]], strategies: Sequence[str],
+                   key: str = "strategy") -> list[dict[str, Any]]:
+    """One line per strategy (or per Part 2 protocol, with key="protocol"), best accuracy first.
 
     accuracy, overlap_rate and silence_rate are weighted by turns, so long scenarios
     count more; error counts, model requests and model failures are totals;
-    fairness and redundancy are plain means. Strategies with no rows are left out.
+    fairness and redundancy are plain means. For Part 2 rows, the mean wait is
+    weighted by turns, the worst wait is the maximum and wasted work is a total.
+    Strategies with no rows are left out.
     """
     summary = []
     for name in strategies:
-        mine = [r for r in rows if r["strategy"] == name]
+        mine = [r for r in rows if r[key] == name]
         turns = sum(r["turns"] for r in mine)
         if not turns:
             continue
@@ -150,8 +170,8 @@ def summarize_rows(rows: Sequence[dict[str, Any]], strategies: Sequence[str]) ->
         def total(key: str) -> int:
             return sum(r.get(key, 0) for r in mine)
 
-        summary.append({
-            "strategy": name,
+        line = {
+            key: name,
             "turns": turns,
             "accuracy": weighted("accuracy"),
             "overlap_rate": weighted("overlap_rate"),
@@ -163,7 +183,13 @@ def summarize_rows(rows: Sequence[dict[str, Any]], strategies: Sequence[str]) ->
             "llm_requests": total("llm_requests"),
             "reply_failures": total("reply_failures"),
             "bid_fallbacks": total("bid_fallbacks"),
-        })
+        }
+        if "mean_first_reply_s" in mine[0]:
+            line["mean_first_reply_s"] = weighted("mean_first_reply_s")
+            line["max_first_reply_s"] = max(r["max_first_reply_s"] for r in mine)
+            line["wasted_attempts"] = total("wasted_attempts")
+            line["wasted_seconds"] = sum(r["wasted_seconds"] for r in mine)
+        summary.append(line)
     return sorted(summary, key=lambda s: -s["accuracy"])
 
 
