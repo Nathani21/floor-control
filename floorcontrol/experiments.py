@@ -154,7 +154,8 @@ def summarize_rows(rows: Sequence[dict[str, Any]], strategies: Sequence[str],
     accuracy, overlap_rate and silence_rate are weighted by turns, so long scenarios
     count more; error counts, model requests and model failures are totals;
     fairness and redundancy are plain means. For Part 2 rows, the mean wait is
-    weighted by turns, the worst wait is the maximum and wasted work is a total.
+    weighted by answered turns (silent turns have no wait), the worst wait is the
+    maximum and wasted work is a total.
     Strategies with no rows are left out.
     """
     summary = []
@@ -185,7 +186,11 @@ def summarize_rows(rows: Sequence[dict[str, Any]], strategies: Sequence[str],
             "bid_fallbacks": total("bid_fallbacks"),
         }
         if "mean_first_reply_s" in mine[0]:
-            line["mean_first_reply_s"] = weighted("mean_first_reply_s")
+            answered = total("answered_turns")
+            line["answered_turns"] = answered
+            line["mean_first_reply_s"] = (
+                sum(r["mean_first_reply_s"] * r["answered_turns"] for r in mine) / answered if answered else 0.0
+            )
             line["max_first_reply_s"] = max(r["max_first_reply_s"] for r in mine)
             line["wasted_attempts"] = total("wasted_attempts")
             line["wasted_seconds"] = sum(r["wasted_seconds"] for r in mine)

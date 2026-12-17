@@ -14,6 +14,7 @@ free, instant and repeatable with the same --seed.
 import argparse
 import csv
 import json
+import math
 import random as random_module
 import sys
 from collections.abc import Sequence
@@ -28,27 +29,35 @@ HERE = Path(__file__).parent
 DEFAULT_SCENARIOS = HERE / "generalist_scenarios.json"
 DEFAULT_OUT = Path("results") / "part2.csv"
 SWEEPS = {"sense-delay": "sense_delay", "backoff-window": "backoff_window"}
-COLUMNS = ("accuracy", "overlap_rate", "silence_errors", "unwanted_replies", "mean_first_reply_s",
+COLUMNS = ("accuracy", "overlap_rate", "silence_errors", "unwanted_replies", "answered_turns", "mean_first_reply_s",
            "max_first_reply_s", "wasted_attempts", "wasted_seconds", "fairness_gini", "redundancy")
 AGENT_SETS = {"generalists": generalist_agents, "specialists": demo_agents}
 
 
 def check_protocols(names: Sequence[str]) -> list[str]:
-    """Return the names if all are known protocols, else raise ValueError listing the bad ones."""
+    """Return the names if all are known protocols and none repeats, else raise ValueError.
+
+    A repeated protocol would run twice and double its totals.
+    """
     unknown = [n for n in names if n not in PROTOCOLS]
     if unknown:
         raise ValueError(f"Unknown protocols {unknown}. Choose from: {', '.join(PROTOCOLS)}")
+    repeated = sorted({n for n in names if names.count(n) > 1})
+    if repeated:
+        raise ValueError(f"Protocols listed more than once: {repeated}")
     return list(names)
 
 
 def parse_values(text: str) -> list[float]:
-    """"0,0.1,0.3" -> [0.0, 0.1, 0.3]. Values must be numbers of 0 or more."""
+    """"0,0.1,0.3" -> [0.0, 0.1, 0.3]. Values must be finite, 0 or more, and different."""
     try:
         values = [float(v) for v in text.split(",") if v.strip()]
     except ValueError:
         raise ValueError(f"--values must be comma-separated numbers, not {text!r}") from None
-    if not values or any(v < 0 for v in values):
-        raise ValueError("--values needs at least one number, all 0 or more")
+    if not values or any(not math.isfinite(v) or v < 0 for v in values):
+        raise ValueError("--values needs at least one number, all finite and 0 or more")
+    if len(set(values)) != len(values):
+        raise ValueError(f"--values lists a value more than once: {text!r}")
     return values
 
 

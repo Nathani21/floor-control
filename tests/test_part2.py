@@ -35,18 +35,41 @@ def test_evaluate_timed_adds_waiting_and_waste():
     assert scores["mean_first_reply_s"] > 0 and scores["wasted_attempts"] == 0
 
 
+TIMED = {"overlap_rate": 0, "silence_rate": 0, "silence_errors": 0, "unwanted_replies": 0,
+         "fairness_gini": 0, "redundancy": 0, "accuracy": 1.0, "wasted_seconds": 0.5, "protocol": "p"}
+
+
 def test_summarize_rows_by_protocol_with_timing():
-    base = {"overlap_rate": 0, "silence_rate": 0, "silence_errors": 0, "unwanted_replies": 0,
-            "fairness_gini": 0, "redundancy": 0, "accuracy": 1.0, "wasted_seconds": 0.5}
     rows = [
-        {**base, "protocol": "p", "turns": 1, "mean_first_reply_s": 2.0, "max_first_reply_s": 2.0, "wasted_attempts": 1},
-        {**base, "protocol": "p", "turns": 3, "mean_first_reply_s": 4.0, "max_first_reply_s": 5.0, "wasted_attempts": 2},
+        {**TIMED, "turns": 1, "answered_turns": 1, "mean_first_reply_s": 2.0, "max_first_reply_s": 2.0,
+         "wasted_attempts": 1},
+        {**TIMED, "turns": 3, "answered_turns": 3, "mean_first_reply_s": 4.0, "max_first_reply_s": 5.0,
+         "wasted_attempts": 2},
     ]
     (line,) = summarize_rows(rows, ["p"], key="protocol")
     assert line["protocol"] == "p"
     assert line["mean_first_reply_s"] == pytest.approx(3.5)  # (2*1 + 4*3) / 4
     assert line["max_first_reply_s"] == 5.0
     assert (line["wasted_attempts"], line["wasted_seconds"]) == (3, pytest.approx(1.0))
+
+
+def test_mean_wait_ignores_silent_turns_when_combining():
+    """CodeRabbit's example: a reply at 2 s in one scenario, a silent turn in another."""
+    rows = [
+        {**TIMED, "turns": 1, "answered_turns": 1, "mean_first_reply_s": 2.0, "max_first_reply_s": 2.0,
+         "wasted_attempts": 0},
+        {**TIMED, "turns": 1, "answered_turns": 0, "mean_first_reply_s": 0.0, "max_first_reply_s": 0.0,
+         "wasted_attempts": 0},
+    ]
+    (line,) = summarize_rows(rows, ["p"], key="protocol")
+    assert line["mean_first_reply_s"] == pytest.approx(2.0)  # not 1.0
+    assert line["answered_turns"] == 1
+
+
+def test_mean_wait_is_zero_when_everything_was_silent():
+    row = {**TIMED, "turns": 2, "answered_turns": 0, "mean_first_reply_s": 0.0, "max_first_reply_s": 0.0,
+           "wasted_attempts": 0}
+    assert summarize_rows([row], ["p"], key="protocol")[0]["mean_first_reply_s"] == 0.0
 
 
 def test_part1_rows_have_no_timing_columns():
@@ -69,6 +92,8 @@ def test_check_protocols():
     assert part2.check_protocols(["bid-backoff"]) == ["bid-backoff"]
     with pytest.raises(ValueError, match="shouting"):
         part2.check_protocols(["bid-backoff", "shouting"])
+    with pytest.raises(ValueError, match="more than once"):
+        part2.check_protocols(["bid-backoff", "central-waiter", "bid-backoff"])
 
 
 @pytest.mark.parametrize("text, values", [("0,0.1, 1", [0.0, 0.1, 1.0]), ("2", [2.0])])
@@ -76,7 +101,7 @@ def test_parse_values(text, values):
     assert part2.parse_values(text) == values
 
 
-@pytest.mark.parametrize("text", ["", "a,b", "0,-1"])
+@pytest.mark.parametrize("text", ["", "a,b", "0,-1", "nan", "0,inf", "0,0", "0.3,0.30"])
 def test_parse_values_rejects(text):
     with pytest.raises(ValueError):
         part2.parse_values(text)
@@ -88,6 +113,10 @@ def test_parse_values_rejects(text):
         (["--protocols", "shouting"], "Unknown protocols"),
         (["--sweep", "sense-delay", "--values", "x"], "--values"),
         (["--sense-delay", "-1"], "can't be negative"),
+        (["--sense-delay", "nan"], "finite"),
+        (["--backoff-window", "inf"], "finite"),
+        (["--protocols", "free-for-all,free-for-all"], "more than once"),
+        (["--sweep", "backoff-window", "--values", "0,0"], "more than once"),
         (["--scenarios", "missing.json"], "Error"),
     ],
 )

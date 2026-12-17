@@ -18,6 +18,7 @@ Time is simulated, not waited for, so runs are instant and repeatable. Randomnes
 is passed in as a random() function. Pure logic: no I/O.
 """
 
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
@@ -55,6 +56,9 @@ class Timing:
     threshold: float = 0.5
 
     def __post_init__(self) -> None:
+        numbers = (*self.reaction, *self.generation, self.sense_delay, self.backoff_window, self.threshold)
+        if not all(math.isfinite(n) for n in numbers):
+            raise ValueError("timing values must be finite numbers (not nan or inf)")
         for label, (low, high) in (("reaction", self.reaction), ("generation", self.generation)):
             if not 0 <= low <= high:
                 raise ValueError(f"{label} must be (low, high) with 0 <= low <= high")
@@ -229,9 +233,14 @@ def simulate_conversation(texts: Sequence[str], agents: Sequence[Agent], protoco
 
 
 def timing_scores(turns: Sequence[TimedTurn]) -> dict[str, float | int]:
-    """Time and waste for a conversation: mean and worst wait for a first reply, wasted work."""
+    """Time and waste for a conversation: mean and worst wait for a first reply, wasted work.
+
+    Silent turns have no wait, so the mean covers only answered_turns; keep that count
+    to combine means from several conversations correctly.
+    """
     waits = [t.first_reply_at for t in turns if t.first_reply_at is not None]
     return {
+        "answered_turns": len(waits),
         "mean_first_reply_s": sum(waits) / len(waits) if waits else 0.0,
         "max_first_reply_s": max(waits) if waits else 0.0,
         "wasted_attempts": sum(t.wasted_attempts for t in turns),
