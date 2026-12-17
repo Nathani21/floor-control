@@ -1,0 +1,52 @@
+{
+  "scenarios": [
+    {
+      "name": "open-room",
+      "description": "Questions for the whole room. Every generalist wants to answer; exactly one should.",
+      "turns": [
+        {"text": "What should I learn this year?"},
+        {"text": "Any advice for my final year project?"},
+        {"text": "How do I stay productive during exams?"},
+        {"text": "What's a good way to plan my budget as a student?"},
+        {"text": "How can I sleep better before an exam?"},
+        {"text": "Should I learn python or javascript first?"},
+        {"text": "Give me one tip for the week"},
+        {"text": "How do I build a habit that sticks?"}
+      ]
+    },
+    {
+      "name": "addressed",
+      "description": "The person names who they want. Only that agent should try, with no backoff.",
+      "turns": [
+        {"text": "Marcus, how do I start learning python?", "expected": ["Marcus"]},
+        {"text": "Julia, what helps with exam stress?", "expected": ["Julia"]},
+        {"text": "@Felix how much should I save each month?", "expected": ["Felix"]},
+        {"text": "What do you think about my project plan, Felix?", "expected": ["Felix"]},
+        {"text": "@Julia any tips for sleeping earlier?", "expected": ["Julia"]}
+      ]
+    },
+    {
+      "name": "small-talk",
+      "description": "Nothing needs an answer. The right outcome is silence.",
+      "turns": [
+        {"text": "Good morning everyone", "expected": []},
+        {"text": "Nice weather today", "expected": []},
+        {"text": "lol", "expected": []},
+        {"text": "Thanks, all", "expected": []},
+        {"text": "brb", "expected": []}
+      ]
+    },
+    {
+      "name": "study-group",
+      "description": "A realistic mix: greetings, open questions, a named question and thanks.",
+      "turns": [
+        {"text": "Hi everyone", "expected": []},
+        {"text": "How should we split the work for our group project?"},
+        {"text": "Marcus, which tools should we use to share code?", "expected": ["Marcus"]},
+        {"text": "How many hours a day should we study?"},
+        {"text": "ok cool", "expected": []},
+        {"text": "Any last advice before we start?"}
+      ]
+    }
+  ]
+}

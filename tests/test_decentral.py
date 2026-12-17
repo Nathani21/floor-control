@@ -166,7 +166,9 @@ def test_unknown_protocol():
 
 @pytest.mark.parametrize(
     "kwargs",
-    [{"reaction": (1.0, 0.5)}, {"generation": (-1.0, 1.0)}, {"sense_delay": -0.1}, {"backoff_window": -1}],
+    [{"reaction": (1.0, 0.5)}, {"generation": (-1.0, 1.0)}, {"sense_delay": -0.1}, {"backoff_window": -1},
+     {"sense_delay": float("nan")}, {"backoff_window": float("inf")}, {"reaction": (0.0, float("nan"))},
+     {"threshold": float("nan")}],
 )
 def test_bad_timing(kwargs):
     with pytest.raises(ValueError):
@@ -223,6 +225,7 @@ def test_timing_scores():
     assert scores["mean_first_reply_s"] == pytest.approx(2.2)
     assert scores["max_first_reply_s"] == pytest.approx(2.2)
     assert (scores["wasted_attempts"], scores["wasted_seconds"]) == (1, pytest.approx(0.1))
+    assert scores["answered_turns"] == 2  # the "hello" turn had no reply
     assert timing_scores([])["mean_first_reply_s"] == 0.0
 
 
