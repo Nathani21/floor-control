@@ -18,7 +18,7 @@ from floorcontrol.experiments import (
 from floorcontrol.agents import MockAgent
 from floorcontrol.models import Message, TurnRecord
 
-NAMES = ("Ada", "Bayo", "Chi")
+NAMES = ("Marcus", "Julia", "Felix")
 
 
 def record(speakers):
@@ -34,13 +34,13 @@ def scenario_data(*turns, name="s"):
 
 def test_parse_reads_expected_forms():
     data = scenario_data(
-        {"text": "Ada, hi", "expected": ["Ada"]},
+        {"text": "Marcus, hi", "expected": ["Marcus"]},
         {"text": "hello", "expected": []},
         {"text": "anyone?"},
     )
     (scenario,) = parse_scenarios(data, NAMES)
     assert scenario.turns == (
-        ScriptedTurn("Ada, hi", ("Ada",)),
+        ScriptedTurn("Marcus, hi", ("Marcus",)),
         ScriptedTurn("hello", ()),
         ScriptedTurn("anyone?", None),
     )
@@ -55,7 +55,7 @@ def test_parse_reads_expected_forms():
         ({"scenarios": [{"turns": [{"text": "a"}]}]}, "needs a name"),
         (scenario_data(), "at least one turn"),
         (scenario_data({"text": ""}), "turn 1: needs a non-empty text"),
-        (scenario_data({"text": "a", "expected": "Ada"}), "list of agent names"),
+        (scenario_data({"text": "a", "expected": "Marcus"}), "list of agent names"),
         (scenario_data({"text": "a", "expected": ["Zed"]}), "unknown agents ['Zed']"),
         ({"scenarios": [{"name": "s", "turns": [{"text": "a"}]}] * 2}, "used twice"),
     ],
@@ -79,16 +79,16 @@ def test_bundled_scenarios_file_is_valid():
 @pytest.mark.parametrize(
     "expected, speakers, right",
     [
-        (("Ada",), ["Ada"], True),
-        (("Ada",), ["Bayo"], False),
-        (("Ada",), [], False),
-        (("Ada",), ["Ada", "Bayo"], False),  # a collision is never right
-        (("Ada", "Chi"), ["Chi"], True),
+        (("Marcus",), ["Marcus"], True),
+        (("Marcus",), ["Julia"], False),
+        (("Marcus",), [], False),
+        (("Marcus",), ["Marcus", "Julia"], False),  # a collision is never right
+        (("Marcus", "Felix"), ["Felix"], True),
         ((), [], True),  # silence was wanted
-        ((), ["Ada"], False),
-        (None, ["Bayo"], True),  # open question: anyone
+        ((), ["Marcus"], False),
+        (None, ["Julia"], True),  # open question: anyone
         (None, [], False),
-        (None, ["Ada", "Bayo", "Chi"], False),
+        (None, ["Marcus", "Julia", "Felix"], False),
     ],
 )
 def test_turn_is_right(expected, speakers, right):
@@ -96,8 +96,8 @@ def test_turn_is_right(expected, speakers, right):
 
 
 def test_evaluate_counts_errors():
-    scenario = Scenario("s", (ScriptedTurn("a", ("Ada",)), ScriptedTurn("b", ()), ScriptedTurn("c", None)))
-    scores = evaluate([record([]), record(["Bayo"]), record(["Ada", "Chi"])], scenario, NAMES)
+    scenario = Scenario("s", (ScriptedTurn("a", ("Marcus",)), ScriptedTurn("b", ()), ScriptedTurn("c", None)))
+    scores = evaluate([record([]), record(["Julia"]), record(["Marcus", "Felix"])], scenario, NAMES)
     assert scores["accuracy"] == 0.0
     assert (scores["silence_errors"], scores["unwanted_replies"]) == (1, 1)
     assert scores["overlap_rate"] == pytest.approx(1 / 3)
@@ -109,7 +109,7 @@ def test_evaluate_length_mismatch():
 
 
 def test_run_scenario_bidding_routes_and_stays_quiet():
-    scenario = Scenario("s", (ScriptedTurn("my python api has a bug", ("Ada",)), ScriptedTurn("nice weather", ())))
+    scenario = Scenario("s", (ScriptedTurn("my python api has a bug", ("Marcus",)), ScriptedTurn("nice weather", ())))
     records = run_scenario(scenario, demo_agents(), "bidding", random=lambda: 0.5)
     assert evaluate(records, scenario, NAMES)["accuracy"] == 1.0
 
@@ -124,10 +124,10 @@ def test_run_scenario_with_no_agents_is_all_silence(strategy):
 
 
 def test_run_scenario_tie_goes_to_first_listed_agent():
-    twins = [MockAgent("Ada", "x", ("python", "bug")), MockAgent("Bea", "y", ("python", "bug"))]
-    scenario = Scenario("s", (ScriptedTurn("python bug", ("Ada",)),))
+    twins = [MockAgent("Marcus", "x", ("python", "bug")), MockAgent("Bea", "y", ("python", "bug"))]
+    scenario = Scenario("s", (ScriptedTurn("python bug", ("Marcus",)),))
     records = run_scenario(scenario, twins, "bidding", random=lambda: 0.5)
-    assert records[0].speakers == ["Ada"]
+    assert records[0].speakers == ["Marcus"]
 
 
 def test_check_strategies():
@@ -262,7 +262,7 @@ def llm_run(tmp_path, monkeypatch, fake, turns, extra=(), ask=None):
 
 def test_llm_run_uses_the_client(tmp_path, monkeypatch):
     fake = FakeClient()
-    code, (row,), _ = llm_run(tmp_path, monkeypatch, fake, [{"text": "Ada, my python bug", "expected": ["Ada"]}],
+    code, (row,), _ = llm_run(tmp_path, monkeypatch, fake, [{"text": "Marcus, my python bug", "expected": ["Marcus"]}],
                               ["--strategies", "bidding"])
     assert code == 0
     assert (row["accuracy"], row["llm_requests"], row["reply_failures"]) == ("1.0", "1", "0")
@@ -281,10 +281,10 @@ def test_failed_replies_are_reported_not_hidden(tmp_path, monkeypatch, capsys):
     from app.llm import LLMError
 
     fake = FakeClient(LLMError("rate limit reached"))
-    code, (row,), _ = llm_run(tmp_path, monkeypatch, fake, [{"text": "Ada, my python bug", "expected": ["Ada"]}],
+    code, (row,), _ = llm_run(tmp_path, monkeypatch, fake, [{"text": "Marcus, my python bug", "expected": ["Marcus"]}],
                               ["--strategies", "bidding"])
     assert code == 3
-    assert row["accuracy"] == "1.0"  # the floor went to Ada...
+    assert row["accuracy"] == "1.0"  # the floor went to Marcus...
     assert row["reply_failures"] == "1"  # ...but her reply failed, and the row says so
     out = capsys.readouterr().out
     assert "WARNING: 1 model replies failed" in out

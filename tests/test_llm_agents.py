@@ -25,10 +25,10 @@ class FakeClient:
 
 
 def agent(client, bid_mode="keywords"):
-    return LLMAgent("Ada", "software engineer", ("python", "bug"), client, ("Ada", "Bayo", "Chi"), bid_mode)
+    return LLMAgent("Marcus", "software engineer", ("python", "bug"), client, ("Marcus", "Julia", "Felix"), bid_mode)
 
 
-HISTORY = [Message("human", "hello"), Message("Bayo", "hi there"), Message("human", "my python code has a bug")]
+HISTORY = [Message("human", "hello"), Message("Julia", "hi there"), Message("human", "my python code has a bug")]
 
 
 @pytest.mark.parametrize(
@@ -83,7 +83,7 @@ def test_successful_calls_count_nothing():
 
 def test_never_bids_on_own_message():
     client = FakeClient("1.0")
-    assert agent(client, "llm").bid(Message("Ada", "python bug"), HISTORY) == 0.0
+    assert agent(client, "llm").bid(Message("Marcus", "python bug"), HISTORY) == 0.0
     assert client.requests_made == 0
 
 
@@ -91,18 +91,18 @@ def test_reply_prompt_has_persona_room_and_history():
     client = FakeClient("Try printing the variable first.")
     assert agent(client).reply(HISTORY[-1], HISTORY) == "Try printing the variable first."
     system, user = client.prompts[0]
-    assert "You are Ada, a software engineer" in system["content"]
-    assert "Bayo, Chi" in system["content"]
-    assert "Bayo: hi there" in user["content"]
+    assert "You are Marcus, a software engineer" in system["content"]
+    assert "Julia, Felix" in system["content"]
+    assert "Julia: hi there" in user["content"]
 
 
 def test_reply_strips_a_leading_own_name():
-    assert agent(FakeClient("Ada: Check line 3.")).reply(HISTORY[-1], HISTORY) == "Check line 3."
+    assert agent(FakeClient("Marcus: Check line 3.")).reply(HISTORY[-1], HISTORY) == "Check line 3."
 
 
 def test_reply_on_error_is_a_note_not_a_crash():
     text = agent(FakeClient(LLMError("rate limit reached"))).reply(HISTORY[-1], HISTORY)
-    assert text == "[Ada could not reply: rate limit reached]"
+    assert text == "[Marcus could not reply: rate limit reached]"
 
 
 def test_bad_bid_mode_rejected():
@@ -125,17 +125,17 @@ def test_session_llm_mode_round_trip():
     assert (info["agent_mode"], info["llm_model"], info["llm_available"]) == ("llm", "fake/model", True)
 
     turn = handle_event(session, {"type": "say", "text": "my python api has a bug"})
-    assert turn["speakers"] == ["Ada"]  # keyword bids pick Ada for free
-    assert turn["replies"] == [{"sender": "Ada", "text": "Restart the server."}]
+    assert turn["speakers"] == ["Marcus"]  # keyword bids pick Marcus for free
+    assert turn["replies"] == [{"sender": "Marcus", "text": "Restart the server."}]
     assert (turn["llm_requests_this_turn"], turn["llm_requests_total"]) == (1, 1)
 
 
 def test_session_llm_bids_cost_one_request_per_agent():
-    client = FakeClient("0.9", "0.1", "0.1", "Ada's reply")
+    client = FakeClient("0.9", "0.1", "0.1", "Marcus's reply")
     session = ChatSession(llm_client=client, bid_mode="llm")
     session.set_agent_mode("llm")
     turn = session.say("anything at all")
-    assert turn["speakers"] == ["Ada"]
+    assert turn["speakers"] == ["Marcus"]
     assert turn["llm_requests_this_turn"] == 4  # 3 bids + 1 reply
 
 

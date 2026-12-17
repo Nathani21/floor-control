@@ -15,7 +15,7 @@ from floorcontrol.metrics import (
 )
 from floorcontrol.models import Message, TurnRecord
 
-NAMES = ("Ada", "Bayo", "Chi")
+NAMES = ("Marcus", "Julia", "Felix")
 
 
 def record(speakers, replies=None):
@@ -30,12 +30,12 @@ def record(speakers, replies=None):
 
 
 def test_overlap_rate():
-    records = [record(["Ada"]), record(["Ada", "Bayo"]), record([]), record(["Ada", "Bayo", "Chi"])]
+    records = [record(["Marcus"]), record(["Marcus", "Julia"]), record([]), record(["Marcus", "Julia", "Felix"])]
     assert overlap_rate(records) == pytest.approx(0.5)
 
 
 def test_silence_rate():
-    records = [record(["Ada"]), record([]), record([]), record(["Chi"])]
+    records = [record(["Marcus"]), record([]), record([]), record(["Felix"])]
     assert silence_rate(records) == pytest.approx(0.5)
 
 
@@ -45,7 +45,7 @@ def test_metrics_on_no_turns_are_zero(metric):
 
 
 def test_silence_errors_counts_only_needed_answers():
-    records = [record([]), record([]), record(["Ada"])]
+    records = [record([]), record([]), record(["Marcus"])]
     assert silence_errors(records, [True, False, True]) == 1
 
 
@@ -55,12 +55,12 @@ def test_silence_errors_length_mismatch():
 
 
 def test_turns_per_agent_includes_silent_agents():
-    records = [record(["Ada"]), record(["Ada", "Bayo"])]
-    assert turns_per_agent(records, NAMES) == {"Ada": 2, "Bayo": 1, "Chi": 0}
+    records = [record(["Marcus"]), record(["Marcus", "Julia"])]
+    assert turns_per_agent(records, NAMES) == {"Marcus": 2, "Julia": 1, "Felix": 0}
 
 
 def test_turns_per_agent_ignores_unknown_speakers():
-    assert turns_per_agent([record(["Zed"])], NAMES) == {"Ada": 0, "Bayo": 0, "Chi": 0}
+    assert turns_per_agent([record(["Zed"])], NAMES) == {"Marcus": 0, "Julia": 0, "Felix": 0}
 
 
 @pytest.mark.parametrize(
@@ -83,7 +83,7 @@ def test_gini_rejects_negative_values():
 
 
 def test_fairness_gini_round_robin_is_fair():
-    records = [record(["Ada"]), record(["Bayo"]), record(["Chi"])]
+    records = [record(["Marcus"]), record(["Julia"]), record(["Felix"])]
     assert fairness_gini(records, NAMES) == pytest.approx(0.0)
 
 
@@ -108,14 +108,14 @@ def test_jaccard(a, b, expected):
 
 
 def test_redundancy_ignores_single_reply_turns():
-    records = [record(["Ada"], ["unique words here"])]
+    records = [record(["Marcus"], ["unique words here"])]
     assert redundancy(records) == 0.0
 
 
 def test_redundancy_averages_pairs_then_turns():
     records = [
-        record(["Ada", "Bayo"], ["the cat sat", "the cat sat"]),  # 1.0
-        record(["Ada", "Bayo", "Chi"], ["a b", "a b", "c d"]),  # pairs 1.0, 0.0, 0.0 -> 1/3
+        record(["Marcus", "Julia"], ["the cat sat", "the cat sat"]),  # 1.0
+        record(["Marcus", "Julia", "Felix"], ["a b", "a b", "c d"]),  # pairs 1.0, 0.0, 0.0 -> 1/3
     ]
     assert redundancy(records) == pytest.approx((1.0 + 1 / 3) / 2)
 
@@ -132,7 +132,7 @@ def test_summarize_no_control_vs_bidding():
     assert results["no-control"]["overlap_rate"] == pytest.approx(1.0)
     assert results["bidding"]["overlap_rate"] == pytest.approx(0.0)
     assert results["bidding"]["silence_rate"] == pytest.approx(1 / 3)  # small talk
-    assert results["bidding"]["turns_per_agent"] == {"Ada": 1, "Bayo": 0, "Chi": 1}
+    assert results["bidding"]["turns_per_agent"] == {"Marcus": 1, "Julia": 0, "Felix": 1}
     assert results["no-control"]["redundancy"] > results["bidding"]["redundancy"]
     assert results["bidding"]["turns"] == 3
 
@@ -155,8 +155,8 @@ def test_tokenize(text, expected):
 
 
 def test_snake_case_keyword_still_raises_bid():
-    ada = demo_agents()[0]
-    assert ada.bid(Message("human", "my python_script crashed"), []) == pytest.approx(0.4)
+    marcus = demo_agents()[0]
+    assert marcus.bid(Message("human", "my python_script crashed"), []) == pytest.approx(0.4)
 
 
 @pytest.mark.parametrize(

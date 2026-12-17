@@ -12,14 +12,14 @@ def make_controller(strategy_name="bidding"):
 def test_no_control_reproduces_the_problem():
     controller = make_controller("no-control")
     replies = controller.post("Hello everyone")
-    assert [r.sender for r in replies] == ["Ada", "Bayo", "Chi"]
+    assert [r.sender for r in replies] == ["Marcus", "Julia", "Felix"]
     assert controller.records[0].collision is True
 
 
 def test_bidding_routes_to_the_expert():
     controller = make_controller("bidding")
     replies = controller.post("My python api has a bug")
-    assert [r.sender for r in replies] == ["Ada"]
+    assert [r.sender for r in replies] == ["Marcus"]
     assert controller.records[0].collision is False
 
 
@@ -31,21 +31,23 @@ def test_bidding_stays_silent_on_small_talk():
 
 def test_addressed_agent_answers_even_off_topic():
     controller = make_controller("bidding")
-    replies = controller.post("Chi, my python code has a bug")
-    assert [r.sender for r in replies] == ["Chi"]
-    assert controller.records[0].addressee == "Chi"
+    replies = controller.post("Felix, my python code has a bug")
+    assert [r.sender for r in replies] == ["Felix"]
+    assert controller.records[0].addressee == "Felix"
 
 
 def test_history_holds_messages_and_replies_in_order():
     controller = make_controller("round-robin")
     controller.post("first")
     controller.post("second")
-    assert [m.sender for m in controller.history] == [HUMAN, "Ada", HUMAN, "Bayo"]
+    assert [m.sender for m in controller.history] == [HUMAN, "Marcus", HUMAN, "Julia"]
+
 
 def test_reply_texts_are_recorded_in_speaker_order():
     controller = make_controller("no-control")
     replies = controller.post("Hello everyone")
     assert controller.records[0].replies == [r.text for r in replies]
+
 
 def test_bids_are_recorded_only_when_used():
     controller = make_controller("round-robin")
@@ -54,7 +56,7 @@ def test_bids_are_recorded_only_when_used():
 
     controller = make_controller("bidding")
     controller.post("python bug")
-    assert set(controller.records[0].bids) == {"Ada", "Bayo", "Chi"}
+    assert set(controller.records[0].bids) == {"Marcus", "Julia", "Felix"}
 
 
 def test_bids_are_requested_once_per_turn():
@@ -65,7 +67,7 @@ def test_bids_are_requested_once_per_turn():
             calls.append(self.name)
             return super().bid(message, history)
 
-    agents = [CountingAgent("Ada", "x", ("python",)), CountingAgent("Bayo", "y")]
+    agents = [CountingAgent("Marcus", "x", ("python",)), CountingAgent("Julia", "y")]
 
     class AskTwice(Bidding):
         def choose(self, turn):
@@ -73,26 +75,26 @@ def test_bids_are_requested_once_per_turn():
             return super().choose(turn)
 
     FloorController(agents, AskTwice()).post("python")
-    assert calls == ["Ada", "Bayo"]
+    assert calls == ["Marcus", "Julia"]
 
 
 def test_bids_are_clamped_to_0_1():
     class Wild(MockAgent):
         def bid(self, message, history):
-            return 7.0 if self.name == "Ada" else -3.0
+            return 7.0 if self.name == "Marcus" else -3.0
 
-    controller = FloorController([Wild("Ada", "x"), Wild("Bayo", "y")], Bidding())
+    controller = FloorController([Wild("Marcus", "x"), Wild("Julia", "y")], Bidding())
     controller.post("anything")
-    assert controller.records[0].bids == {"Ada": 1.0, "Bayo": 0.0}
+    assert controller.records[0].bids == {"Marcus": 1.0, "Julia": 0.0}
 
 
 def test_fair_bidding_spreads_turns():
     controller = make_controller("fair-bidding")
     speakers = [controller.post("python code bug")[0].sender for _ in range(3)]
-    # Ada bids 1.0, Bayo and Chi 0.1. Penalties: Ada 1.0 -> 0.8 -> 0.6, still the winner,
+    # Marcus bids 1.0, Julia and Felix 0.1. Penalties: Marcus 1.0 -> 0.8 -> 0.6, still the winner,
     # and the fairness penalty never lets a 0.1 bid pass the threshold.
-    assert speakers == ["Ada", "Ada", "Ada"]
-    assert controller.post("diet and sleep and pain")[0].sender == "Bayo"
+    assert speakers == ["Marcus", "Marcus", "Marcus"]
+    assert controller.post("diet and sleep and pain")[0].sender == "Julia"
 
 
 @pytest.mark.parametrize("text", ["", "   "])
@@ -103,7 +105,7 @@ def test_empty_message_rejected(text):
 
 def test_duplicate_agent_names_rejected():
     with pytest.raises(ValueError, match="unique"):
-        FloorController([MockAgent("Ada", "x"), MockAgent("ada", "y")], NoControl())
+        FloorController([MockAgent("Marcus", "x"), MockAgent("marcus", "y")], NoControl())
 
 
 def test_reserved_name_rejected():

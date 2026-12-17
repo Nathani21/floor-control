@@ -102,9 +102,9 @@ class MockAgent:
 def demo_agents() -> list[MockAgent]:
     """Three agents with distinct expertise, used by the demo and the tests."""
     return [
-        MockAgent("Ada", "software engineer", ("code", "bug", "python", "deploy", "api")),
-        MockAgent("Bayo", "doctor", ("health", "sleep", "pain", "diet", "doctor")),
-        MockAgent("Chi", "economist", ("money", "price", "inflation", "naira", "budget")),
+        MockAgent("Marcus", "software engineer", ("code", "bug", "python", "deploy", "api")),
+        MockAgent("Julia", "doctor", ("health", "sleep", "pain", "diet", "doctor")),
+        MockAgent("Felix", "economist", ("money", "price", "inflation", "naira", "budget")),
     ]
 
 
@@ -159,7 +159,7 @@ class GeneralistAgent:
 def generalist_agents() -> list[GeneralistAgent]:
     """Three all-rounders with overlapping interests: the hard case for floor control."""
     return [
-        GeneralistAgent("Ada", "all-round assistant who likes tech", ("code", "python", "app", "learn")),
-        GeneralistAgent("Bayo", "all-round assistant who likes wellbeing", ("sleep", "health", "exams", "learn")),
-        GeneralistAgent("Chi", "all-round assistant who likes planning", ("budget", "money", "plan", "project")),
+        GeneralistAgent("Marcus", "all-round assistant who likes tech", ("code", "python", "app", "learn")),
+        GeneralistAgent("Julia", "all-round assistant who likes wellbeing", ("sleep", "health", "exams", "learn")),
+        GeneralistAgent("Felix", "all-round assistant who likes planning", ("budget", "money", "plan", "project")),
     ]

@@ -2,18 +2,18 @@ import pytest
 
 from floorcontrol.addressee import detect_addressee
 
-NAMES = ("Ada", "Bayo", "Chi")
+NAMES = ("Marcus", "Julia", "Felix")
 
 
 @pytest.mark.parametrize(
     "text, expected",
     [
-        ("@Ada what do you think?", "Ada"),
-        ("what do you think @bayo", "Bayo"),
-        ("Ada, can you check this bug?", "Ada"),
-        ("chi: is inflation slowing?", "Chi"),
-        ("What do you think, Bayo?", "Bayo"),
-        ("What do you think, Bayo?!  ", "Bayo"),
+        ("@Marcus what do you think?", "Marcus"),
+        ("what do you think @julia", "Julia"),
+        ("Marcus, can you check this bug?", "Marcus"),
+        ("felix: is inflation slowing?", "Felix"),
+        ("What do you think, Julia?", "Julia"),
+        ("What do you think, Julia?!  ", "Julia"),
     ],
 )
 def test_addressed(text, expected):
@@ -24,9 +24,9 @@ def test_addressed(text, expected):
     "text",
     [
         "What does everyone think?",
-        "I agree with Ada on this one",  # mentioned, not addressed
-        "Adam, are you there?",  # a longer name is not Ada
-        "Chinedu, hello",  # not Chi
+        "I agree with Marcus on this one",  # mentioned, not addressed
+        "Marcusa, are you there?",  # a longer name is not Marcus
+        "Felixa, hello",  # not Felix
         "",
     ],
 )
@@ -35,11 +35,11 @@ def test_not_addressed(text):
 
 
 def test_earliest_mention_wins():
-    assert detect_addressee("@Chi and @Ada, thoughts?", NAMES) == "Chi"
+    assert detect_addressee("@Felix and @Marcus, thoughts?", NAMES) == "Felix"
 
 
 def test_no_agents():
-    assert detect_addressee("@Ada hello", ()) is None
+    assert detect_addressee("@Marcus hello", ()) is None
 
 
 def test_name_with_regex_characters_is_escaped():

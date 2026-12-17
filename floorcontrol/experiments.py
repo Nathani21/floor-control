@@ -2,8 +2,8 @@
 
 A scenario is a list of human messages. Each message says which agents would be
 a right answer:
-  "expected": ["Ada"]          only Ada should answer
-  "expected": ["Ada", "Chi"]   either is fine (one of them, not both)
+  "expected": ["Marcus"]          only Marcus should answer
+  "expected": ["Marcus", "Felix"]   either is fine (one of them, not both)
   "expected": []               nobody should answer (small talk)
   no "expected"                any single agent is fine (an open question)
 

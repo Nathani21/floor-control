@@ -2,8 +2,8 @@
 
 Every strategy returns a list of agent names:
   - []          nobody speaks (silence is a valid answer)
-  - ["Ada"]     one agent speaks (the goal)
-  - ["Ada", …]  several speak at once (a collision)
+  - ["Marcus"]     one agent speaks (the goal)
+  - ["Marcus", …]  several speak at once (a collision)
 """
 
 from collections.abc import Callable

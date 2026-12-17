@@ -109,5 +109,5 @@ class LLMAgent:
         except LLMError as error:
             self.reply_failures += 1
             return f"[{self.name} could not reply: {error}]"
-        # Models sometimes start with their own name ("Ada: ..."); the chat already shows it.
+        # Models sometimes start with their own name ("Marcus: ..."); the chat already shows it.
         return re.sub(rf"^\s*{re.escape(self.name)}\s*:\s*", "", text)
