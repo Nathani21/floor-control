@@ -28,10 +28,10 @@ def test_websocket_chat_round_trip():
     with client.websocket_connect("/ws") as ws:
         assert ws.receive_json()["type"] == "session"
 
-        ws.send_json({"type": "say", "text": "Chi, is inflation hurting the naira?"})
+        ws.send_json({"type": "say", "text": "Felix, is inflation hurting the naira?"})
         turn = ws.receive_json()
         assert turn["type"] == "turn"
-        assert turn["speakers"] == ["Chi"]
+        assert turn["speakers"] == ["Felix"]
 
         ws.send_json({"type": "strategy", "name": "no-control"})
         assert ws.receive_json()["strategy"] == "no-control"

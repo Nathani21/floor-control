@@ -11,16 +11,16 @@ def test_info_lists_strategies_and_agents():
     assert info["type"] == "session"
     assert info["strategy"] == "bidding"
     assert info["strategies"] == list(STRATEGY_NAMES)
-    assert [a["name"] for a in info["agents"]] == ["Ada", "Bayo", "Chi"]
+    assert [a["name"] for a in info["agents"]] == ["Marcus", "Julia", "Felix"]
 
 
 def test_say_returns_a_turn_event():
     event = ChatSession().say("my python api has a bug")
     assert event["type"] == "turn"
-    assert event["speakers"] == ["Ada"]
-    assert event["replies"][0]["sender"] == "Ada"
+    assert event["speakers"] == ["Marcus"]
+    assert event["replies"][0]["sender"] == "Marcus"
     assert event["collision"] is False
-    assert set(event["bids"]) == {"Ada", "Bayo", "Chi"}
+    assert set(event["bids"]) == {"Marcus", "Julia", "Felix"}
     assert event["metrics"]["turns"] == 1
 
 

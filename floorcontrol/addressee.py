@@ -15,12 +15,12 @@ def detect_addressee(text: str, agent_names: list[str] | tuple[str, ...]) -> str
     """Return the agent a message is addressed to, or None for the whole room.
 
     Recognised forms (case-insensitive):
-      - an @mention anywhere: "@Ada what do you think?"
-      - the name opening the message: "Ada, what do you think?"
-      - the name closing the message: "What do you think, Ada?"
+      - an @mention anywhere: "@Marcus what do you think?"
+      - the name opening the message: "Marcus, what do you think?"
+      - the name closing the message: "What do you think, Marcus?"
 
     When several agents are mentioned, the earliest mention wins.
-    A name that only appears mid-sentence ("I agree with Ada") is not an address.
+    A name that only appears mid-sentence ("I agree with Marcus") is not an address.
     """
     if not text or not agent_names:
         return None
@@ -30,8 +30,8 @@ def detect_addressee(text: str, agent_names: list[str] | tuple[str, ...]) -> str
         name_re = _name_pattern(name)
         patterns = (
             rf"@{name_re}",  # @mention
-            rf"^\s*{name_re}\s*[,:]",  # "Ada, ..."
-            rf",\s*{name_re}\s*[?.!]*\s*$",  # "..., Ada?"
+            rf"^\s*{name_re}\s*[,:]",  # "Marcus, ..."
+            rf",\s*{name_re}\s*[?.!]*\s*$",  # "..., Marcus?"
         )
         for pattern in patterns:
             match = re.search(pattern, text, flags=re.IGNORECASE)
