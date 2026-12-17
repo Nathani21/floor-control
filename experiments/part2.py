@@ -37,8 +37,11 @@ AGENT_SETS = {"generalists": generalist_agents, "specialists": demo_agents}
 def check_protocols(names: Sequence[str]) -> list[str]:
     """Return the names if all are known protocols and none repeats, else raise ValueError.
 
-    A repeated protocol would run twice and double its totals.
+    A repeated protocol would run twice and double its totals; an empty list
+    (for example --protocols ",") would write empty results and look like success.
     """
+    if not names:
+        raise ValueError("Pick at least one protocol")
     unknown = [n for n in names if n not in PROTOCOLS]
     if unknown:
         raise ValueError(f"Unknown protocols {unknown}. Choose from: {', '.join(PROTOCOLS)}")

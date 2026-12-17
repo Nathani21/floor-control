@@ -94,6 +94,8 @@ def test_check_protocols():
         part2.check_protocols(["bid-backoff", "shouting"])
     with pytest.raises(ValueError, match="more than once"):
         part2.check_protocols(["bid-backoff", "central-waiter", "bid-backoff"])
+    with pytest.raises(ValueError, match="at least one"):
+        part2.check_protocols([])
 
 
 @pytest.mark.parametrize("text, values", [("0,0.1, 1", [0.0, 0.1, 1.0]), ("2", [2.0])])
@@ -116,6 +118,7 @@ def test_parse_values_rejects(text):
         (["--sense-delay", "nan"], "finite"),
         (["--backoff-window", "inf"], "finite"),
         (["--protocols", "free-for-all,free-for-all"], "more than once"),
+        (["--protocols", " , "], "at least one protocol"),
         (["--sweep", "backoff-window", "--values", "0,0"], "more than once"),
         (["--scenarios", "missing.json"], "Error"),
     ],
