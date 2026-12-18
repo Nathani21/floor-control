@@ -199,7 +199,13 @@ def summarize_rows(rows: Sequence[dict[str, Any]], strategies: Sequence[str],
 
 
 def check_strategies(names: Sequence[str]) -> list[str]:
-    """Return the names if all are known strategies, else raise ValueError listing the bad ones."""
+    """Return the names if all are known strategies, else raise ValueError listing the bad ones.
+
+    An empty list (for example --strategies ",") is refused too, so it can't
+    produce empty results that look like a successful run.
+    """
+    if not names:
+        raise ValueError("Pick at least one strategy")
     unknown = [n for n in names if n not in STRATEGY_NAMES]
     if unknown:
         raise ValueError(f"Unknown strategies {unknown}. Choose from: {', '.join(STRATEGY_NAMES)}")

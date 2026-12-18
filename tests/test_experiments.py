@@ -134,6 +134,8 @@ def test_check_strategies():
     assert check_strategies(["bidding"]) == ["bidding"]
     with pytest.raises(ValueError, match="chaos"):
         check_strategies(["bidding", "chaos"])
+    with pytest.raises(ValueError, match="at least one"):
+        check_strategies([])
 
 
 # --- runner ----------------------------------------------------------------
@@ -202,6 +204,7 @@ def test_bidding_beats_no_control_on_overlap(tmp_path):
     "args, message",
     [
         (["--strategies", "chaos"], "Unknown strategies"),
+        (["--strategies", " , "], "at least one strategy"),
         (["--scenarios", "missing.json"], "Error"),
     ],
 )
