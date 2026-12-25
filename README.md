@@ -38,12 +38,24 @@ This is the **dining philosophers problem** with a conversation instead of forks
 
 Needs Python 3.13.
 
+Windows (PowerShell):
+
 ```
 git clone https://github.com/Nathani21/floor-control.git
 cd floor-control
 python -m venv .venv
-.venv\Scripts\Activate.ps1          # Windows PowerShell
-# source .venv/bin/activate          # macOS / Linux
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements-dev.txt
+uvicorn app.main:app --reload
+```
+
+macOS / Linux:
+
+```
+git clone https://github.com/Nathani21/floor-control.git
+cd floor-control
+python3 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements-dev.txt
 uvicorn app.main:app --reload
 ```
@@ -65,7 +77,7 @@ Results go to `results/` as CSV and Markdown. Add `--help` to any runner for its
 
 ## How it works
 
-**Part 1: a central referee.** Every human message goes to a floor controller first. It checks whether an agent was addressed by name ("Marcus, …", "@Julia", "…, Felix?"), asks each agent for a bid between 0 and 1 (how much it wants to answer), and a strategy grants the floor to one agent or to nobody. This is the classic *waiter* solution to dining philosophers: a referee who sees everything makes collisions impossible.
+**Part 1: a central referee.** Every human message goes to a floor controller first. It checks whether an agent was addressed by name (`Marcus, …`, `@Julia`, `…, Felix?`), asks each agent for a bid between 0 and 1 (how much it wants to answer), and a strategy decides who may speak. Most strategies grant the floor to one agent or to nobody; this is the classic *waiter* solution to dining philosophers, where a referee who sees everything can rule out collisions. Two strategies deliberately don't: no-control lets everyone answer (the baseline), and random-backoff lets agents whose random delays land within 50 ms of each other both speak.
 
 **Part 2: no referee.** Each agent notices a message after its own reaction time, may wait (backoff), may listen first ("is someone already typing?"), writes for a few seconds, and may give up halfway if it sees that someone else started first. Others only see "Marcus is typing" a short *sense delay* after he starts. Two agents who start within that window can't know about each other, which is exactly how collisions happen on Ethernet.
 
@@ -86,10 +98,12 @@ All results use offline mock agents, so they are free and repeatable (seed 42).
 |---|---|---|---|---|
 | addressee-first | 76% | 0% | 0 | 21 |
 | bidding | 66% | 0% | 30 | 0 |
+| fair-bidding | 66% | 0% | 30 | 0 |
+| random-backoff | 66% | 0% | 30 | 0 |
 | round-robin | 59% | 0% | 0 | 21 |
 | no-control | 0% | 100% | 0 | 21 |
 
-With a referee, overlap disappears entirely. The remaining errors are about *who* should answer: keyword bids stay silent on open questions, while round-robin and addressee-first answer small talk.
+Every strategy that grants the floor to one agent removes overlap entirely; no-control keeps it, by design. Random-backoff can collide in principle, but with keyword bids only one agent usually qualifies, so it shows 0% here. The remaining errors are about *who* should answer: keyword bids stay silent on open questions, while round-robin and addressee-first answer small talk.
 
 **Part 2: no referee** (generalist agents who all want to answer, 4 scenarios, 20 runs, sense delay 0.3 s)
 
