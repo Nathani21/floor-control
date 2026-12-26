@@ -188,6 +188,11 @@
       }));
 
       log.replaceChildren();
+      if (hadChat && socket.reconnected) {
+        note("Reconnected. The server restarted, so this is a new chat.");
+      }
+      hadChat = true;
+      socket.reconnected = false;
       showMetrics({ turns: 0, overlap_rate: 0, silence_rate: 0, fairness_gini: 0, redundancy: 0 });
       const who = event.agent_mode === "llm" ? `LLM agents (${event.llm_model}, ${event.bid_mode === "llm" ? "model" : "keyword"} bids)` : "mock agents";
       note(`New chat under “${event.strategy}” with ${who}. Say something.`);
@@ -227,15 +232,43 @@
       if (!on) input.focus();
     }
 
+    // Reconnecting: the free server sleeps after 15 idle minutes and takes about a minute
+    // to wake, so retry with growing gaps for about five minutes before giving up.
+    const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 30000];
+    const MAX_ATTEMPTS = 14;
+    let attempts = 0;
+    let retryTimer = null;
+    let hadChat = false; // a chat existed before the connection dropped
+
+    function scheduleReconnect() {
+      if (retryTimer !== null) return;
+      if (attempts >= MAX_ATTEMPTS) {
+        $("status").textContent = "Can't reach the server. Reload the page to try again.";
+        return;
+      }
+      const delay = RETRY_DELAYS_MS[Math.min(attempts, RETRY_DELAYS_MS.length - 1)];
+      attempts += 1;
+      $("status").textContent = "Reconnecting… (the free server may be waking up)";
+      retryTimer = setTimeout(() => { retryTimer = null; connect(); }, delay);
+    }
+
     function connect() {
       const scheme = location.protocol === "https:" ? "wss" : "ws";
-      socket = new WebSocket(`${scheme}://${location.host}/ws`);
-      socket.addEventListener("open", () => { $("status").textContent = ""; });
-      socket.addEventListener("close", () => {
-        setEnabled(false);
-        $("status").textContent = "Disconnected. Reload the page to start again.";
+      const ws = new WebSocket(`${scheme}://${location.host}/ws`);
+      ws.reconnected = hadChat;
+      socket = ws;
+      ws.addEventListener("open", () => {
+        if (ws !== socket) return;
+        attempts = 0;
+        $("status").textContent = "";
       });
-      socket.addEventListener("message", (message) => {
+      ws.addEventListener("close", () => {
+        if (ws !== socket) return; // an older connection we already replaced
+        setEnabled(false);
+        scheduleReconnect();
+      });
+      ws.addEventListener("message", (message) => {
+        if (ws !== socket) return;
         let event;
         try { event = JSON.parse(message.data); } catch { return; }
         if (event.type === "session") showSession(event);
@@ -265,6 +298,17 @@
       if (socket.readyState === WebSocket.OPEN) {
         setEnabled(false); // showSession() re-enables once the new chat is ready
         socket.send(JSON.stringify({ type: "agents", mode: modeSelect.value }));
+      }
+    });
+
+    // Background tabs slow timers down: when the tab comes back, try straight away.
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState !== "visible") return;
+      if (socket.readyState === WebSocket.CLOSED && retryTimer !== null) {
+        clearTimeout(retryTimer);
+        retryTimer = null;
+        attempts = 0;
+        connect();
       }
     });
 
