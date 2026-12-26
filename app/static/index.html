@@ -189,7 +189,7 @@
 
       log.replaceChildren();
       if (hadChat && socket.reconnected) {
-        note("Reconnected. The server restarted, so this is a new chat.");
+        note("Reconnected. This is a new chat because the previous connection ended.");
       }
       hadChat = true;
       socket.reconnected = false;
