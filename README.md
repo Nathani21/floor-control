@@ -12,7 +12,7 @@ Pick a strategy, then try:
 - **bidding** + `nice weather`: nobody takes the floor
 - **bidding** + `Felix, what about my python code?`: Felix answers because he was named
 
-> The demo runs on Render's free tier, which sleeps after 15 minutes without visitors. The first visit can take about a minute to wake it up. If the page says "Disconnected", reload it.
+> The demo runs on Render's free tier, which sleeps after 15 minutes without visitors. The first visit can take about a minute to wake it up. The page reconnects by itself if the connection drops.
 
 ![The chat routing each message to the right agent, with live bids and metrics](docs/screenshot.png)
 
@@ -28,11 +28,12 @@ This is the **dining philosophers problem** with a conversation instead of forks
 
 - **Part 1, a central referee:** six strategies that pick the next speaker: no control, round-robin, addressee-first, bidding, fair bidding and random backoff
 - **Part 2, no referee:** each agent decides for itself in simulated time, with realistic reaction, typing-visibility and writing delays, under six protocols borrowed from network engineering (CSMA, collision detection, backoff)
+- **Part 3, agents replying to each other:** a discussion simulator that shows livelock and starvation appearing, and a fix for each
 - **Web chat** with live bids, a floor highlight and metrics, one private session per visitor
 - **Real LLM agents** through OpenRouter, with keyword bids by default so the free quota lasts
-- **Experiment runners** for both parts that write CSV results and Markdown tables, with timing sweeps
+- **Experiment runners** for all three parts that write CSV results and Markdown tables, with timing sweeps
 - **Metrics:** routing accuracy, overlap (collisions), silence errors, unwanted replies, waiting time, wasted work, fairness (Gini) and redundancy
-- 298 tests, run on every pull request
+- 345 tests, run on every pull request
 
 ## Run it locally
 
@@ -67,10 +68,11 @@ Open http://127.0.0.1:8000.
 ## Run the tests and experiments
 
 ```
-python -m pytest                                   # 298 tests
+python -m pytest                                   # 345 tests
 python -m experiments.run                          # Part 1: central referee, 6 strategies
 python -m experiments.part2                        # Part 2: no referee, 6 protocols
 python -m experiments.part2 --sweep sense-delay    # how results change with the typing delay
+python -m experiments.discuss                      # Part 3: agents replying to each other, 4 rules
 ```
 
 Results go to `results/` as CSV and Markdown. Add `--help` to any runner for its options.
@@ -81,11 +83,16 @@ Results go to `results/` as CSV and Markdown. Add `--help` to any runner for its
 
 **Part 2: no referee.** Each agent notices a message after its own reaction time, may wait (backoff), may listen first ("is someone already typing?"), writes for a few seconds, and may give up halfway if it sees that someone else started first. Others only see "Marcus is typing" a short *sense delay* after he starts. Two agents who start within that window can't know about each other, which is exactly how collisions happen on Ethernet.
 
+**Part 3: agents replying to each other.** One human message opens a discussion, and after every reply the other agents compete for the floor again. If two overlap, both stop when they see each other, then try again. How they wait decides what goes wrong:
+
+- **Livelock:** if everyone waits the same fixed time, two agents that collided once start together again, stop together again, and so on. Everyone is busy and nobody speaks.
+- **Starvation:** if keener agents always try sooner, the discussion flows, but the least keen agent keeps being passed over.
+
 ```
-floorcontrol/   pure logic: strategies, controller, the no-referee engine, metrics, scoring
+floorcontrol/   pure logic: strategies, controller, the no-referee engine, discussions, metrics, scoring
 app/            FastAPI server, WebSocket chat page, OpenRouter client and LLM agents
-experiments/    scripted scenarios and the two experiment runners
-tests/          298 tests
+experiments/    scripted scenarios, topics and the three experiment runners
+tests/          345 tests
 ```
 
 ## Results
@@ -120,19 +127,32 @@ There is no free lunch. Listening alone barely helps, because the blind spot is 
 
 **Sense-delay sweep:** with instant visibility (0 s), listening first is enough (0% collisions). At 0.1 s, 0.3 s and 1 s, listen-first collides 18%, 40% and 46% of the time, while the referee's average wait grows from 3.49 s to 5.32 s.
 
+**Part 3: agents replying to each other** (3 generalist agents, 8 topics, 100 runs, up to 12 replies, sense delay 0.3 s)
+
+| Rule | Livelocked | Starved someone | Replies | Collisions | Seconds per reply |
+|---|---|---|---|---|---|
+| fixed-retry | 100% | 0% | 0.2 | 19.0 | 3.13 |
+| random-retry | 0% | 29.5% | 12.0 | 15.3 | 4.66 |
+| bid-first | 0.1% | 59.6% | 12.0 | 11.5 | 5.63 |
+| bid-aging | 0% | 0.2% | 12.0 | 9.6 | 5.02 |
+
+*Livelocked* means nobody got the floor for 30 s. *Starved* means an agent that wanted to speak was passed over 5 or more times in a row. Replies and collisions are per discussion.
+
+Random waiting with a range that doubles after each collision (Ethernet's exponential backoff) breaks the livelock, but someone is still starved by bad luck in about 3 discussions in 10. Letting keener agents go first doubles that. Aging, where an agent's bid grows each time it is passed over, almost removes starvation. Livelock doesn't need a slow signal either: with a 0.05 s sense delay, fixed-retry still locks up in 85% of discussions.
+
 ### Honest limits
 
 - Part 2 runs in simulated time; the timing values are assumptions, which is why the sweeps are included
+- Part 3 assumes agents always have more to say on the topic, and that fixed-retry agents wait exactly the same time. Real agents have some natural jitter, so treat its 100% as the worst case
 - Who "should" answer each scripted message is my own judgement
 - Redundancy is measured by word overlap, a simple stand-in for meaning
 - Mock agents use keyword rules; real LLM runs are limited by the free API quota
 
 ## Roadmap
 
-- Agents replying to each other, to study livelock and starvation
 - A live timeline in the chat showing typing, collisions and yields
-- Automatic reconnect when the free server wakes up
-- Charts of the results
+- Real model delays measured and used in the simulations
+- A small live run with real LLM agents
 
 ## Credits
 
