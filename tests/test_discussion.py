@@ -131,6 +131,19 @@ def test_no_sense_delay_still_collides_on_an_exact_tie_only():
     result = play(equal("A", "B"), "fixed-retry", timing)
     assert result.livelocked and result.wasted_seconds == 0.0
 
+def test_writing_after_the_round_is_given_up_is_not_counted():
+    # Both start at 0.5 and would stop at 0.8, but the round is given up at 0.6.
+    result = play(equal("A", "B"), "fixed-retry", stall_after=0.6)
+    assert result.rounds[0].closed_at == pytest.approx(0.6)
+    assert result.wasted_seconds == pytest.approx(0.2)
+
+
+@pytest.mark.parametrize("rule", RULES)
+def test_no_sense_delay_and_no_retry_wait_is_refused(rule):
+    # Tied agents would retry at the same instant forever and the simulation would hang.
+    timing = Timing(reaction=(0.5, 0.5), generation=(2.0, 2.0), sense_delay=0.0)
+    with pytest.raises(ValueError, match="can't both be 0"):
+        play(equal("A", "B"), rule, timing, retry_wait=0.0)
 
 # --- starvation -----------------------------------------------------------------------
 

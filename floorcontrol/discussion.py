@@ -180,7 +180,7 @@ def _play_round(wanted: Sequence[str], bids: dict[str, float], opened_at: float,
         for n in starters:
             hits[n] += 1
             stops[n] = min(tries[m] for m in starters if m != n) + d  # when n sees a rival typing
-            wasted += stops[n] - tries[n]
+            wasted += max(0.0, min(stops[n], deadline) - tries[n])  # nothing counts after giving up
         for n in wanted:
             # n sees the floor go quiet d after the last of the others stopped, then waits.
             quiet = max(stop for m, stop in stops.items() if m != n) + d
@@ -204,6 +204,9 @@ def simulate_discussion(message: Message, agents: Sequence[Agent], rule: str, ti
     if timing.generation[0] < 2 * timing.sense_delay:
         # Otherwise a reply could be posted before its writer notices the collision.
         raise ValueError("the shortest writing time must be at least twice the sense delay")
+    if timing.sense_delay == 0 and settings.retry_wait == 0:
+        # Tied agents would retry at the same instant forever, so time would never reach stall_after.
+        raise ValueError("sense_delay and retry_wait can't both be 0")
     history = [message]
     bids = {a.name: max(0.0, min(1.0, a.bid(message, history))) for a in agents}
     discussion = Discussion(message, rule, bids)

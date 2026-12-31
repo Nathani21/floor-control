@@ -33,7 +33,7 @@ This is the **dining philosophers problem** with a conversation instead of forks
 - **Real LLM agents** through OpenRouter, with keyword bids by default so the free quota lasts
 - **Experiment runners** for all three parts that write CSV results and Markdown tables, with timing sweeps
 - **Metrics:** routing accuracy, overlap (collisions), silence errors, unwanted replies, waiting time, wasted work, fairness (Gini) and redundancy
-- 345 tests, run on every pull request
+- 350 tests, run on every pull request
 
 ## Run it locally
 
@@ -68,7 +68,7 @@ Open http://127.0.0.1:8000.
 ## Run the tests and experiments
 
 ```
-python -m pytest                                   # 345 tests
+python -m pytest                                   # 350 tests
 python -m experiments.run                          # Part 1: central referee, 6 strategies
 python -m experiments.part2                        # Part 2: no referee, 6 protocols
 python -m experiments.part2 --sweep sense-delay    # how results change with the typing delay
@@ -92,7 +92,7 @@ Results go to `results/` as CSV and Markdown. Add `--help` to any runner for its
 floorcontrol/   pure logic: strategies, controller, the no-referee engine, discussions, metrics, scoring
 app/            FastAPI server, WebSocket chat page, OpenRouter client and LLM agents
 experiments/    scripted scenarios, topics and the three experiment runners
-tests/          345 tests
+tests/          350 tests
 ```
 
 ## Results
